@@ -1,0 +1,140 @@
+<main id="workspace" hidden>
+  <aside>
+    <div class="sectionHead">
+      <h2>Контакты</h2>
+      <button id="refresh" title="Обновить списки">↻</button>
+    </div>
+    <form id="contactForm" class="inline">
+      <input
+        id="contactLogin"
+        required
+        placeholder="Логин контакта"
+        aria-label="Логин контакта"
+      />
+      <button title="Отправить запрос">＋</button>
+    </form>
+    <div id="contacts"></div>
+    <h3>Входящие запросы</h3>
+    <div id="requests"></div>
+    <h3>Секретные чаты</h3>
+    <div id="rooms"></div>
+    <button id="newChat">＋ Новый чат</button>
+    <!-- Настройки нового секретного чата -->
+    <form id="roomForm" class="card compact" hidden>
+      <label>
+        Собеседник
+        <select id="peer" required></select>
+        <small>Секретный чат между вами и выбранным контактом.</small>
+      </label>
+      <label>
+        Алгоритм
+        <select id="algorithm">
+          <option>Twofish</option>
+          <option>MAGENTA</option>
+        </select>
+      </label>
+      <label>
+        Режим
+        <select id="mode">
+          <option>CBC</option>
+          <option>ECB</option>
+          <option>PCBC</option>
+          <option>CFB</option>
+          <option>OFB</option>
+          <option>CTR</option>
+          <option>RandomDelta</option>
+        </select>
+      </label>
+      <label>
+        Набивка
+        <select id="padding">
+          <option>PKCS7</option>
+          <option>Zeros</option>
+          <option>ANSI_X923</option>
+          <option>ISO10126</option>
+        </select>
+      </label>
+      <button class="primary">Создать чат</button>
+    </form>
+  </aside>
+  <section class="conversation">
+    <div id="empty" class="empty">
+      <span>◈</span>
+      <h2>Начните разговор</h2>
+      <p>
+        Добавьте контакт и создайте секретный чат.
+        <br />
+        После подключения обоих участников будет создан общий ключ шифрования.
+      </p>
+    </div>
+    <div id="chat" hidden>
+      <div class="chatHead">
+        <div>
+          <h2 id="chatTitle"></h2>
+          <p id="chatInfo"></p>
+        </div>
+        <div class="actions">
+          <button id="join">Подключиться</button>
+          <button id="leave">Отключиться</button>
+          <button id="leaveBoth">Отключить обоих</button>
+          <button id="closeChat" class="danger">Закрыть чат</button>
+        </div>
+      </div>
+      <!-- Сверка отпечатка общего ключа -->
+      <details class="security">
+        <summary>Проверка ключа</summary>
+        <p>Сравните отпечаток с собеседником лично по другому каналу связи:</p>
+        <code id="fingerprint">Ожидание обмена ключами</code>
+        <p class="fine">
+          Без сравнения отпечатков DH не защищает от подмены ключей сервером.
+        </p>
+      </details>
+      <!-- История сообщений и состояние передачи -->
+      <div id="messages" aria-live="polite"></div>
+      <div class="progress">
+        <label>
+          Шифрование
+          <progress id="encryptProgress" max="1" value="0"></progress>
+        </label>
+        <label>
+          Передача
+          <progress id="sendProgress" max="1" value="0"></progress>
+        </label>
+        <label>
+          Получение
+          <progress id="receiveProgress" max="1" value="0"></progress>
+        </label>
+        <label>
+          Расшифрование
+          <progress id="decryptProgress" max="1" value="0"></progress>
+        </label>
+      </div>
+      <div class="transferActions">
+        <span id="operation">Готово</span>
+        <button id="cancel">Отменить операции</button>
+        <button id="resume">Возобновить получение</button>
+      </div>
+      <!-- Отправка текста и файлов -->
+      <form id="sendForm">
+        <label class="sr" for="messageText">Сообщение</label>
+        <textarea
+          id="messageText"
+          rows="3"
+          placeholder="Напишите сообщение…"
+        ></textarea>
+        <div class="composeBottom">
+          <label class="fileButton">
+            Прикрепить файл
+            <input id="file" type="file" />
+          </label>
+          <span id="fileName">До 16 МиБ</span>
+          <button class="primary" id="sendButton">Отправить</button>
+        </div>
+        <p class="fine">
+          Для каждого сообщения создаётся новый IV, а в режиме RandomDelta — ещё
+          и дельта.
+        </p>
+      </form>
+    </div>
+  </section>
+</main>

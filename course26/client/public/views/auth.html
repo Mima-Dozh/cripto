@@ -1,0 +1,99 @@
+<main id="auth">
+  <section class="welcome">
+    <span class="eyebrow">ЛИЧНЫЙ КАНАЛ СВЯЗИ</span>
+    <h1>
+      Разговор остаётся
+      <br />
+      между вами.
+    </h1>
+    <p>
+      Текст, изображения и файлы в секретных чатах.
+      <br />
+      MAGENTA и Twofish. Ключи создаются на вашем устройстве.
+    </p>
+    <div class="pills">
+      <span>Шифрование на клиенте</span>
+      <span>Локальная история</span>
+    </div>
+    <p class="fine">
+      Учебный проект МАИ. Не предназначен для передачи реальных секретов.
+    </p>
+  </section>
+  <form id="authForm" class="card">
+    <h2>Вход</h2>
+    <label>
+      Логин
+      <input
+        id="login"
+        required
+        pattern="[a-zA-Z][a-zA-Z0-9_]{2,31}"
+        autocomplete="username"
+        placeholder="Например, alice"
+      />
+    </label>
+    <label>
+      Пароль
+      <input
+        id="password"
+        type="password"
+        minlength="8"
+        maxlength="128"
+        required
+        autocomplete="current-password"
+        placeholder="Не менее 8 символов"
+      />
+    </label>
+    <p id="loginError" class="formError" role="alert"></p>
+    <button id="loginButton" type="submit" class="primary" disabled>
+      Войти
+    </button>
+    <button id="register" type="button" disabled>Перейти к регистрации</button>
+    <p class="fine">
+      Вход сохраняется на 12 часов. Для демонстрации второго участника
+      используйте другой профиль браузера или окно инкогнито.
+    </p>
+  </form>
+  <form id="registerForm" class="card" hidden>
+    <h2>Регистрация</h2>
+    <label>
+      Логин
+      <input
+        id="registerLogin"
+        required
+        pattern="[a-zA-Z][a-zA-Z0-9_]{2,31}"
+        autocomplete="username"
+        placeholder="Например, alice"
+      />
+    </label>
+    <label>
+      Пароль
+      <input
+        id="registerPassword"
+        type="password"
+        minlength="8"
+        maxlength="128"
+        required
+        autocomplete="new-password"
+        placeholder="Не менее 8 символов"
+      />
+    </label>
+    <label>
+      Повторите пароль
+      <input
+        id="confirmPassword"
+        type="password"
+        minlength="8"
+        maxlength="128"
+        required
+        autocomplete="new-password"
+      />
+    </label>
+    <p id="registerError" class="formError" role="alert"></p>
+    <button id="registerButton" type="submit" class="primary" disabled>
+      Создать аккаунт
+    </button>
+    <button id="showLogin" type="button" disabled>
+      Уже есть аккаунт? Войти
+    </button>
+  </form>
+</main>

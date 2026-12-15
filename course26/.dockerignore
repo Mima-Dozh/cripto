@@ -1,0 +1,14 @@
+data
+node_modules
+build
+output
+.git
+server/build
+client/node_modules
+client/dist
+
+**/bin
+**/obj
+
+# Local broker binaries are not included in images.
+tools/nats-server

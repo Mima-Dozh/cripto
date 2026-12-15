@@ -1,0 +1,35 @@
+{
+  "name": "course26-client",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "npm run build && tsc -p tsconfig.tests.json",
+    "start": "npm run build && node dev-server.ts",
+    "test": "npm run lint && npm run typecheck && node --test tests/*.test.ts",
+    "lint": "gts lint --max-warnings=0 && npm run lint:public",
+    "fix": "gts fix && npm run format:public",
+    "lint:public": "prettier --check --html-whitespace-sensitivity ignore \"public/**/*.{html,css}\"",
+    "format:public": "prettier --write --html-whitespace-sensitivity ignore \"public/**/*.{html,css}\""
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "gts": "7.0.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "external-editor": {
+      "tmp": "0.2.7"
+    }
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0"
+  },
+  "imports": {
+    "#client/*": "./dist/*"
+  }
+}

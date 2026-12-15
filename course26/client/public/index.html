@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Курсовая вариант 26</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <!-- Шапка и текущий пользователь -->
+    <header>
+      <a class="brand" href="/">◈ Курсовая вариант 26</a>
+      <div id="identity"></div>
+      <button id="logout" hidden>Выйти</button>
+    </header>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <!-- Вход и регистрация -->
+    <!-- include: views/auth.html -->
+    <!-- Рабочая область: контакты, комнаты и переписка -->
+    <!-- include: views/workspace.html -->
+    <script type="module" src="/ui/app.js"></script>
+  </body>
+</html>

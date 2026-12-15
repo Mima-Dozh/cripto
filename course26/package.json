@@ -1,0 +1,27 @@
+{
+  "name": "mai-crypto-course26",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "./start.sh",
+    "test": "npm run lint && npm run build:server && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --di && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --migrations && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --delivery && npm run test:redis && npm run test:rabbitmq && npm run test:rabbitmq-processes && npm run typecheck && node --test client/tests/*.test.ts tests/*.test.ts",
+    "build": "npm --prefix client run build && npm run build:server",
+    "generate": "node tools/generate-protocol.ts",
+    "typecheck": "npm --prefix client run build && node client/node_modules/typescript/bin/tsc -p tsconfig.json",
+    "build:server": "dotnet build server/gRPC/Course26.Server.csproj -c Release && dotnet build server/Tests/GrpcSmoke.csproj -c Release && dotnet build server/BrokerWorker/Course26.BrokerWorker.csproj -c Release",
+    "test:rabbitmq": "node tools/server-check.ts --rabbitmq",
+    "test:redis": "node tools/server-check.ts --redis",
+    "lint": "npm --prefix client run lint",
+    "fix": "npm --prefix client run fix",
+    "start:producer": "./server/BrokerWorker/start.sh producer",
+    "start:consumer": "./server/BrokerWorker/start.sh consumer",
+    "test:rabbitmq-processes": "node tools/server-check.ts --rabbitmq-processes"
+  },
+  "imports": {
+    "#client/*": "./client/dist/*"
+  }
+}

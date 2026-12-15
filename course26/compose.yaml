@@ -1,0 +1,93 @@
+services:
+  broker:
+    image: rabbitmq:4.2-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_NODE_PORT: ${RABBITMQ_PORT}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit loopback_users []"
+    ports: ["${DOCKER_PUBLISH_HOST}:${RABBITMQ_PORT}:${RABBITMQ_PORT}"]
+    volumes:
+      - rabbit_messages:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+  redis:
+    image: redis:8.4.0-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--port",
+        "${REDIS_PORT}",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec",
+      ]
+    ports: ["${DOCKER_PUBLISH_HOST}:${REDIS_PORT}:${REDIS_PORT}"]
+    volumes: ["sessions:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "${REDIS_PORT}", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  broker-producer:
+    build:
+      context: .
+      dockerfile: server/BrokerWorker/Dockerfile
+    command: ["producer"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URI: ${RABBITMQ_URI_DOCKER:-amqp://${DOCKER_BROKER_HOST}:${RABBITMQ_PORT}}
+      BROKER_WORKER_URL: http://${DOCKER_BIND_HOST}:${PRODUCER_PORT}
+    ports: ["${DOCKER_PUBLISH_HOST}:${PRODUCER_PORT}:${PRODUCER_PORT}"]
+    depends_on:
+      broker:
+        condition: service_healthy
+  broker-consumer:
+    build:
+      context: .
+      dockerfile: server/BrokerWorker/Dockerfile
+    command: ["consumer"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URI: ${RABBITMQ_URI_DOCKER:-amqp://${DOCKER_BROKER_HOST}:${RABBITMQ_PORT}}
+      BROKER_WORKER_URL: http://${DOCKER_BIND_HOST}:${CONSUMER_PORT}
+    ports: ["${DOCKER_PUBLISH_HOST}:${CONSUMER_PORT}:${CONSUMER_PORT}"]
+    depends_on:
+      broker:
+        condition: service_healthy
+  server:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      HOST: ${DOCKER_BIND_HOST}
+      PORT: ${PORT}
+      GRPC_HOST: ${DOCKER_BIND_HOST}
+      GRPC_PORT: ${GRPC_PORT}
+      BROKER_PRODUCER_URL: http://${DOCKER_PRODUCER_HOST}:${PRODUCER_PORT}
+      BROKER_CONSUMER_URL: http://${DOCKER_CONSUMER_HOST}:${CONSUMER_PORT}
+      REDIS_CONNECTION: ${DOCKER_REDIS_HOST}:${REDIS_PORT}
+    ports: ["${DOCKER_PUBLISH_HOST}:${GRPC_PORT}:${GRPC_PORT}"]
+    volumes: ["accounts:/app/data"]
+    depends_on:
+      redis:
+        condition: service_healthy
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports: ["${DOCKER_PUBLISH_HOST}:${CLIENT_PORT}:${CLIENT_PORT}"]
+    environment:
+      CLIENT_PORT: ${CLIENT_PORT}
+      BACKEND_URL: http://${DOCKER_SERVER_HOST}:${PORT}
+    depends_on: [server]
+
+volumes:
+  accounts:
+  rabbit_messages:
+  sessions:

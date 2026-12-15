@@ -1,0 +1,519 @@
+/* Базовые цвета, типографика и размеры */
+:root {
+  font:
+    15px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  color: #253b36;
+  background: #f6f8f5;
+  --green: #1d6753;
+  --border: #dde5df;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+
+header {
+  height: 82px;
+  display: flex;
+  align-items: center;
+  padding: 0 4vw;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+  background: white;
+}
+.brand {
+  font-size: 25px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--green);
+}
+.brand small {
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 16px;
+  color: #71847a;
+}
+#identity {
+  margin-left: auto;
+}
+/* Общие элементы форм */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  border: 1px solid #cbd9d0;
+  background: white;
+  border-radius: 8px;
+  padding: 9px 15px;
+  color: #234f40;
+  transition: background 0.15s;
+}
+button:hover {
+  background: #e9f1ec;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
+.primary:hover {
+  background: #154d3e;
+}
+.danger {
+  color: #a63d45;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #cbd9d0;
+  border-radius: 8px;
+  padding: 11px;
+  background: white;
+  color: #233b31;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: 2px solid #88baa5;
+  outline-offset: 1px;
+}
+label {
+  display: block;
+  font-size: 13px;
+  color: #526b60;
+}
+label input,
+label select {
+  margin-top: 6px;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+h2 {
+  font-size: 20px;
+}
+h3 {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  margin-top: 27px;
+}
+/* Экран входа и регистрации */
+#auth {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 8vw;
+  max-width: 1100px;
+  margin: 12vh auto;
+  padding: 0 30px;
+}
+.welcome {
+  padding-top: 35px;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #687e71;
+}
+h1 {
+  font-size: clamp(30px, 4vw, 49px);
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  margin: 24px 0;
+}
+.welcome p {
+  color: #62746b;
+}
+.pills {
+  display: flex;
+  gap: 8px;
+  margin: 30px 0;
+}
+.pills span {
+  background: #e7efe7;
+  border-radius: 30px;
+  padding: 7px 12px;
+  font-size: 11px;
+}
+.card {
+  background: white;
+  border: 1px solid var(--border);
+  padding: 30px;
+  border-radius: 16px;
+  box-shadow: 0 15px 35px #244c3510;
+}
+.card label {
+  margin-bottom: 18px;
+}
+#authForm button,
+#registerForm button {
+  width: 100%;
+  margin-top: 10px;
+}
+.formError {
+  color: #a63d45;
+  margin: 0;
+}
+.formError:empty {
+  display: none;
+}
+.fine {
+  font-size: 11px;
+  color: #7c8b81;
+  margin: 14px 0 0;
+}
+/* Заголовки разделов и компактные формы */
+.sectionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sectionHead h2 {
+  margin: 0;
+}
+.inline {
+  display: flex;
+  gap: 7px;
+  margin: 20px 0;
+}
+.inline input {
+  min-width: 0;
+}
+.inline button {
+  padding: 8px 12px;
+}
+/* Рабочая область, контакты и список комнат */
+#workspace {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  min-height: calc(100vh - 82px);
+  max-width: 1600px;
+  margin: auto;
+}
+aside {
+  padding: 27px 22px;
+  border-right: 1px solid var(--border);
+  background: #fbfcfa;
+}
+.compact {
+  padding: 18px;
+  box-shadow: none;
+  margin-top: 12px;
+}
+.compact label {
+  margin-bottom: 10px;
+}
+.contact,
+.request {
+  padding: 10px 0;
+  border-bottom: 1px solid #e7ede7;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.contact span,
+.request span {
+  flex: 1;
+}
+.contact button,
+.request button {
+  font-size: 11px;
+  padding: 5px 8px;
+}
+.room {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 8px 0;
+  padding: 13px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.room strong,
+.room small {
+  display: block;
+}
+.room small {
+  color: #829287;
+}
+.room.active {
+  background: #e5efe8;
+  border-color: #cadbd0;
+}
+/* Область переписки и действия с комнатой */
+.conversation {
+  min-width: 0;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 65vh;
+  text-align: center;
+  color: #829489;
+}
+.empty > span {
+  font-size: 60px;
+  color: #9ebdaf;
+}
+.empty h2 {
+  color: #345744;
+}
+.chatHead {
+  padding: 24px 30px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chatHead h2 {
+  margin: 0;
+}
+.chatHead p {
+  font-size: 12px;
+  color: #83938a;
+  margin: 4px 0 0;
+}
+.actions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.actions button {
+  font-size: 11px;
+  padding: 7px 9px;
+}
+/* Проверка ключа */
+.security {
+  font-size: 12px;
+  background: #eff4ed;
+  padding: 10px 30px;
+  color: #627964;
+}
+.security p {
+  margin: 7px 0;
+}
+.security code {
+  color: #295b48;
+  word-break: break-all;
+}
+/* История и карточки сообщений */
+#messages {
+  height: 42vh;
+  min-height: 220px;
+  overflow: auto;
+  padding: 25px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bubble {
+  max-width: 82%;
+  padding: 13px 17px;
+  border-radius: 13px;
+  background: white;
+  border: 1px solid var(--border);
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+.bubble.mine {
+  align-self: flex-end;
+  background: #e5efe5;
+}
+.bubble p {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+.bubble small {
+  font-size: 10px;
+  color: #7c8b81;
+}
+.bubble img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 10px 0;
+  border-radius: 6px;
+}
+.bubble button {
+  margin-top: 8px;
+  font-size: 12px;
+}
+/* Прогресс и управление передачей */
+.progress {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  padding: 10px 30px;
+}
+.progress label {
+  font-size: 10px;
+}
+progress {
+  width: 100%;
+  height: 5px;
+  display: block;
+  accent-color: #368a68;
+  margin-top: 5px;
+}
+.transferActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 30px 12px;
+  font-size: 11px;
+  color: #789082;
+}
+.transferActions span {
+  flex: 1;
+}
+.transferActions button {
+  font-size: 10px;
+  padding: 5px 8px;
+}
+/* Редактор сообщения и вложения */
+#sendForm {
+  padding: 12px 30px 24px;
+  border-top: 1px solid var(--border);
+}
+textarea {
+  resize: vertical;
+  min-height: 75px;
+}
+.composeBottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.composeBottom button {
+  margin-left: auto;
+}
+.fileButton {
+  cursor: pointer;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: white;
+}
+.fileButton input {
+  display: none;
+}
+#fileName {
+  font-size: 11px;
+  color: #7b8e80;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+/* Всплывающие уведомления */
+#notice {
+  position: fixed;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  z-index: 10;
+  border-radius: 9px;
+  background: #243f32;
+  color: white;
+  padding: 0;
+  box-shadow: 0 8px 30px #16332422;
+}
+#notice:not(:empty) {
+  padding: 12px 20px;
+}
+#notice.error {
+  background: #873d45;
+}
+/* Доступность и скрытые элементы */
+.sr {
+  position: absolute;
+  clip: rect(0, 0, 0, 0);
+}
+[hidden] {
+  display: none !important;
+}
+/* Адаптация для планшетов */
+@media (max-width: 800px) {
+  #auth {
+    grid-template-columns: 1fr;
+    margin: 35px auto;
+    gap: 25px;
+  }
+  .welcome {
+    padding-top: 0;
+  }
+  .brand small {
+    display: none;
+  }
+  #workspace {
+    grid-template-columns: 230px 1fr;
+  }
+  .chatHead,
+  #messages,
+  #sendForm {
+    padding: 16px;
+  }
+  .progress,
+  .transferActions {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .progress {
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions {
+    gap: 3px;
+  }
+  .bubble {
+    max-width: 95%;
+  }
+}
+/* Адаптация для телефонов */
+@media (max-width: 570px) {
+  #workspace {
+    display: block;
+  }
+  aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  #rooms {
+    display: flex;
+    overflow: auto;
+  }
+  .room {
+    min-width: 150px;
+  }
+  .welcome h1 {
+    font-size: 34px;
+  }
+  .pills {
+    flex-wrap: wrap;
+  }
+  .composeBottom {
+    flex-wrap: wrap;
+  }
+}

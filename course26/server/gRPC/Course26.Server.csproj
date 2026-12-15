@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>Course26.Server</AssemblyName>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
+        <Content Include="../../.env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <ProjectReference Include="../ApplicationCore/Course26.ApplicationCore.csproj" />
+        <ProjectReference Include="../Infrastructure/Course26.Infrastructure.csproj" />
+        <PackageReference Include="Grpc.AspNetCore" Version="2.76.0" />
+        <ProjectReference Include="../DataAccess/Course26.DataAccess.csproj" />
+        <Protobuf Include="../../proto/**/*.proto" ProtoRoot="../../proto" GrpcServices="Both" />
+    </ItemGroup>
+</Project>
