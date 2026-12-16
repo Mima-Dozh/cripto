@@ -1,6 +1,5 @@
 data/
 node_modules/
-output/tmp/
 .DS_Store
 build/
 server/build/
@@ -15,13 +14,8 @@ client/dist/
 *.sqlite-wal
 .env.local
 .env.*.local
-/output/*
-!/output/pdf/
-/output/pdf/*
-!/output/pdf/course26-report.pdf
-!/output/pdf/twofish-feistel.pdf
+/output/
 
 # Local sources for the explanatory report
-/output/report-source/
 /tools/render-report.py
 /tools/report-figures.py
