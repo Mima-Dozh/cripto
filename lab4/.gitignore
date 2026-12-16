@@ -1,0 +1,2 @@
+# Full results are generated locally (~870 MiB); keep the summaries in the repository.
+results/**/roots.jsonl.gz

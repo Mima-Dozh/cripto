@@ -1,0 +1,24 @@
+{
+  "ready": {
+    "Port": 52688,
+    "Pid": 21656,
+    "PrimeBits": 2048,
+    "Generator": "11"
+  },
+  "alice": {
+    "Role": "Alice",
+    "Pid": 21657,
+    "Algorithm": "DES",
+    "KeyFingerprint": "D0C01BF420B0894B0CB3040988BAB54B",
+    "MessageHash": "488727394A7AB60090A20E595C4BE7EE071E84537EA3F68BC698F7A9D5149358",
+    "Message": "\u041B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u0430\u044F \u21164: \u0434\u0432\u0430 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430, DH \u0438 DES. \u041F\u0440\u0438\u0432\u0435\u0442, \u0411\u043E\u0431!"
+  },
+  "bob": {
+    "Role": "Bob",
+    "Pid": 21656,
+    "Algorithm": "DES",
+    "KeyFingerprint": "D0C01BF420B0894B0CB3040988BAB54B",
+    "MessageHash": "488727394A7AB60090A20E595C4BE7EE071E84537EA3F68BC698F7A9D5149358",
+    "Message": "\u041B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u0430\u044F \u21164: \u0434\u0432\u0430 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430, DH \u0438 DES. \u041F\u0440\u0438\u0432\u0435\u0442, \u0411\u043E\u0431!"
+  }
+}

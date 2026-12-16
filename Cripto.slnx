@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Lab3/">
+    <Project Path="lab3/Crypto3/Crypto3.csproj" />
+    <Project Path="lab3/App/Lab3.csproj" />
+    <Project Path="lab3/Tests/Lab3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Lab4/">
+    <Project Path="lab4/Crypto4/Crypto4.csproj" />
+    <Project Path="lab4/App/Lab4.csproj" />
+    <Project Path="lab4/Tests/Lab4.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Course26/">
+    <Project Path="course26/server/ApplicationCore/Course26.ApplicationCore.csproj" />
+    <Project Path="course26/server/Infrastructure/Course26.Infrastructure.csproj" />
+    <Project Path="course26/server/gRPC/Course26.Server.csproj" />
+    <Project Path="course26/server/DataAccess/Course26.DataAccess.csproj" />
+    <Project Path="course26/server/Tests/GrpcSmoke.csproj" />
+  </Folder>
+</Solution>

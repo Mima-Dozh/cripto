@@ -1,0 +1,24 @@
+{
+  "ready": {
+    "Port": 52692,
+    "Pid": 21666,
+    "PrimeBits": 2048,
+    "Generator": "11"
+  },
+  "alice": {
+    "Role": "Alice",
+    "Pid": 21667,
+    "Algorithm": "Rijndael192",
+    "KeyFingerprint": "3BC9C01796E1DDE11376BE089D976D13",
+    "MessageHash": "8A63E30223C6F6FBD3554E07D2658805E733349DEB684FB0DDAC26FF0D50CCFD",
+    "Message": "\u041B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u0430\u044F \u21164: \u0434\u0432\u0430 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430, DH \u0438 Rijndael192. \u041F\u0440\u0438\u0432\u0435\u0442, \u0411\u043E\u0431!"
+  },
+  "bob": {
+    "Role": "Bob",
+    "Pid": 21666,
+    "Algorithm": "Rijndael192",
+    "KeyFingerprint": "3BC9C01796E1DDE11376BE089D976D13",
+    "MessageHash": "8A63E30223C6F6FBD3554E07D2658805E733349DEB684FB0DDAC26FF0D50CCFD",
+    "Message": "\u041B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u0430\u044F \u21164: \u0434\u0432\u0430 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430, DH \u0438 Rijndael192. \u041F\u0440\u0438\u0432\u0435\u0442, \u0411\u043E\u0431!"
+  }
+}

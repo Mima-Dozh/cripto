@@ -1,0 +1,14 @@
+C# / .NET 10 migration verification, 2026-11-28
+
+Commands (from lab3):
+  dotnet run --project Tests -c Release
+  dotnet run --project App -c Release -- demo /tmp/cripto-lab3-demo
+
+Field: 30 moduli, 1966080 products, inverses, factorization: OK
+Cipher: 12 published vectors, 270 parameter sets, key replacement: OK
+Contexts: all modes/paddings, boundary lengths, chunked files and concurrency: OK
+Round trips: memory=756, files=420, all OK
+
+Migration cross-check against the previous C++ executable:
+  3 block sizes/moduli × 7 modes × 4 paddings × 2 directions
+  C++ → C# and C# → C++: 168 cross-language file round trips OK

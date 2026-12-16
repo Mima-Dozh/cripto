@@ -1,0 +1,8 @@
+{
+  "limit": 100000,
+  "moduli": 99999,
+  "cyclicModuli": 14888,
+  "totalRoots": 216437396,
+  "elapsedSeconds": 14.1993224,
+  "compressedBytes": 912449328
+}

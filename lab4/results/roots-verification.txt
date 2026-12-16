@@ -1,0 +1,11 @@
+Verified n=10000/100000, roots=2767002
+Verified n=20000/100000, roots=10185370
+Verified n=30000/100000, roots=21990590
+Verified n=40000/100000, roots=37916488
+Verified n=50000/100000, roots=57847820
+Verified n=60000/100000, roots=82033656
+Verified n=70000/100000, roots=109542602
+Verified n=80000/100000, roots=141631914
+Verified n=90000/100000, roots=177052182
+Verified n=100000/100000, roots=216437396
+Independent verification: 99999 moduli, 216437396 distinct primitive roots, all OK

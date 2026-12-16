@@ -1,0 +1,5 @@
+Roots: exact orders for n=2..512; existence and phi for all n<=100000; arbitrary precision: OK
+SHA256, HMAC, HKDF: published known-answer vectors: OK
+DES: published vectors, key replacement, odd parity and 200 round trips: OK
+DH: shared secret, public-value rejection, four suites, transcript binding and tampering: OK
+Protocol: oversized, empty and truncated frames rejected: OK

@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16)
+project(crypto_lab1 VERSION 1.0 LANGUAGES CXX)
+
+# Let clangd use the same include paths and C++ standard as the build.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(Threads REQUIRED)
+add_library(crypto_lab1 src/bytes.cpp src/feistel.cpp src/des.cpp src/deal.cpp src/context.cpp)
+target_include_directories(crypto_lab1 PUBLIC include)
+target_compile_features(crypto_lab1 PUBLIC cxx_std_17)
+set_target_properties(crypto_lab1 PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(crypto_lab1 PUBLIC Threads::Threads)
+if(MSVC)
+    target_compile_options(crypto_lab1 PRIVATE /W4 /utf-8)
+else()
+    target_compile_options(crypto_lab1 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(lab1 app/main.cpp app/demo.cpp)
+target_link_libraries(lab1 PRIVATE crypto_lab1)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(lab1_tests tests/tests.cpp)
+    target_link_libraries(lab1_tests PRIVATE crypto_lab1)
+    add_test(NAME lab1_tests COMMAND lab1_tests)
+    add_test(NAME lab1_demo COMMAND lab1 demo ${CMAKE_CURRENT_BINARY_DIR}/demo)
+endif()
