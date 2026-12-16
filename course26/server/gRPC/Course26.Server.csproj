@@ -7,12 +7,13 @@
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="../Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
-        <Content Include="../../.env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-        <ProjectReference Include="../ApplicationCore/Course26.ApplicationCore.csproj" />
-        <ProjectReference Include="../Infrastructure/Course26.Infrastructure.csproj" />
+        <Compile Include="$(Course26Root)server/Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
+        <Content Include="$(Course26Root).env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <PackageReference Include="Grpc.AspNetCore.Web" Version="2.76.0" />
+        <ProjectReference Include="$(Course26Root)server/ApplicationCore/Course26.ApplicationCore.csproj" />
+        <ProjectReference Include="$(Course26Root)server/Infrastructure/Course26.Infrastructure.csproj" />
         <PackageReference Include="Grpc.AspNetCore" Version="2.76.0" />
-        <ProjectReference Include="../DataAccess/Course26.DataAccess.csproj" />
-        <Protobuf Include="../../proto/**/*.proto" ProtoRoot="../../proto" GrpcServices="Both" />
+        <ProjectReference Include="$(Course26Root)server/DataAccess/Course26.DataAccess.csproj" />
+        <Protobuf Include="$(Course26Root)proto/**/*.proto" ProtoRoot="$(Course26Root)proto" GrpcServices="Both" />
     </ItemGroup>
 </Project>

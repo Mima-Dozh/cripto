@@ -2,12 +2,9 @@ import {IntegrityError} from '#client/shared/errors.js';
 import type {
   Bytes,
   EncryptedMessageFragment,
-  CipherConfig,
-  Progress,
   Opened,
 } from '#client/shared/types.js';
-import {text, unhex} from '#client/crypto/bytes.js';
-import {transform} from '#client/crypto/modes.js';
+import {text} from '#client/crypto/bytes.js';
 export const canonical = (e: Omit<EncryptedMessageFragment, 'tag'>) =>
   JSON.stringify([
     e.v,
@@ -30,22 +27,6 @@ export async function macKey(key: Bytes) {
     ['sign', 'verify'],
   );
 }
-export function decryptMessage(
-  e: EncryptedMessageFragment,
-  key: Bytes,
-  config: CipherConfig,
-  onProgress?: Progress,
-): Opened {
-  const plain = transform(
-    unhex(e.cipher),
-    key.slice(0, 32),
-    {...config, iv: unhex(e.iv), delta: unhex(e.delta), length: e.length},
-    true,
-    onProgress,
-  );
-  return decodeMessage(plain);
-}
-
 export function decodeMessage(plain: Bytes): Opened {
   if (plain.length < 4) {
     throw new IntegrityError('Нет метаданных');

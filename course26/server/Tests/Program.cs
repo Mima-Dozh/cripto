@@ -59,14 +59,14 @@ catch (RpcException e) when (e.StatusCode == StatusCode.Unauthenticated) { }
 var security = new Course26.Infrastructure.Security();
 string salt = security.RandomId();
 var credentials = new RegisterRequest {
-    Login = "native_client", Salt = salt, Hash = security.Password("Native-test-26", salt)
+    Login = "native_client", Salt = salt, Hash = TestCredentials.PasswordHash("Native-test-26", salt)
 };
 await auth.RegisterAsync(credentials);
 var saltReply = await auth.GetSaltAsync(new SaltRequest { Login = credentials.Login });
 if (saltReply.Salt != salt)
     throw new Exception("Wrong password salt");
 var login = await auth.LoginAsync(new LoginRequest {
-    Login = credentials.Login, Hash = security.Password("Native-test-26", saltReply.Salt)
+    Login = credentials.Login, Hash = TestCredentials.PasswordHash("Native-test-26", saltReply.Salt)
 });
 if (login.Token.Length == 0)
     throw new Exception("Missing token");

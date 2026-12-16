@@ -2,7 +2,10 @@
 
 ASP.NET Core обслуживает настоящий HTTP/2 gRPC (50051) и бинарный unary
 gRPC-Web (8081). Оба транспорта через ChatEndpoint вызывают один ChatApplication. Статические
-файлы клиента сервер не раздаёт. Контракт: `../proto/chat/chat.proto`.
+файлы клиента сервер не раздаёт. Контракт: `proto/chat/chat.proto` относительно корня проекта.
+
+Общий корень для путей в `.csproj` задаётся свойством `Course26Root` в
+`Directory.Build.props`. Ссылки на проекты, контракты и конфигурацию строятся от него.
 
 Нужны .NET 10 SDK, Redis и отдельные RabbitMQ workers. Команды для workers из корня
 курсовой: `./server/BrokerWorker/start.sh producer` и `./server/BrokerWorker/start.sh consumer`.
@@ -37,7 +40,7 @@ DLL напрямую DATA_DIR по умолчанию равен `data` отно
 
 - `gRPC/Program.cs` — точка входа, вызывающая `Startup.RunAsync(args)`.
 - `gRPC/Startup.cs` — запуск приложения, настройка Kestrel, DI и HTTP/gRPC-конвейера.
-- `gRPC/Services/GrpcWebMiddleware.cs` — gRPC-Web, проверка Origin и фреймов.
+- `gRPC/Services/BrowserSecurityMiddleware.cs` — заголовки безопасности; кадры gRPC-Web обрабатывает стандартный Grpc.AspNetCore.Web.
 - `gRPC/Services/ChatService.cs` — RPC доставки сообщений и запроса их статуса.
 - `gRPC/Services/MessageDeliveryWorker.cs` — повторная отправка неподтверждённых фрагментов из SQLite.
 - `gRPC/Services/ChatEndpoint.cs` — преобразование protobuf ↔ модели приложения и ошибок.
@@ -89,7 +92,7 @@ Account (состояние пользователя), Contacts и Rooms. Каж
 protobuf-запрос и ответ. Модели ядра — обычные C#-классы;
 присутствие необязательных `accept` и `part` сохраняется при преобразовании.
 Существующие SQL-миграции и данные не меняются. `ChatApplication` хранит состояние
-в singleton; `ChatService` и `GrpcWebMiddleware` используют общий `ChatEndpoint`.
+в singleton; все gRPC-сервисы используют общий `ChatEndpoint` для браузерных и нативных вызовов.
 
 ## Dependency Injection
 
@@ -100,7 +103,7 @@ protobuf-запрос и ответ. Модели ядра — обычные C#
   и `TimeProvider.System` как singleton. Контейнер освобождает SQLite, HTTP-клиенты workers и соединение Redis.
 - `ChatApplication` и `IChatApplication` как **один** singleton: нативный gRPC и
   gRPC-Web используют общие сессии, подключения и квитанции.
-- `GrpcWebMiddleware` как transient с внедрением `ChatEndpoint` через конструктор.
+- `CookieAuthentication` и `BrowserSecurityMiddleware` как transient; `ChatEndpoint` проверяет Origin и режим авторизации.
 - `SessionInitialization` проверяет Redis до запуска API.
 - `BrokerInitialization` как hosted service: восстановление участников комнат из SQLite
   в маршрутизатор; прямого подключения API к RabbitMQ нет.
@@ -144,10 +147,10 @@ API: `http://127.0.0.1:8081`, gRPC: `127.0.0.1:50051`.
 аккаунты, контакты и комнаты. История находится в `schema_migrations`.
 Подробности и правила добавления новых версий: [DataAccess/Migrations](DataAccess/Migrations/README.md).
 
-Из каталога `server` миграции можно выполнить отдельно от RabbitMQ, Redis и HTTP:
+Из корня `course26` миграции можно выполнить отдельно от RabbitMQ, Redis и HTTP:
 
 ```sh
-DATA_DIR=../data dotnet run --project gRPC/Course26.Server.csproj -- --migrate
+DATA_DIR="$PWD/data" dotnet run --project server/gRPC/Course26.Server.csproj -- --migrate
 ```
 
 ## Семантика RabbitMQ
@@ -178,6 +181,6 @@ protobuf и подключение к новым и старым комната�
 
 Обработчики `ChatService`, `AuthService`, `KeyExchangeService`, `AccountService`,
 `ContactsService` и `RoomsService` зарегистрированы отдельно.
-gRPC-Web выбирает входной и выходной тип по дескриптору метода;
+Grpc.AspNetCore.Web передаёт браузерный вызов в соответствующий gRPC-обработчик;
 внутренний результат ApplicationCore проецируется только на поля ответа этого RPC.
 Cookie авторизации имеет Path=/ для доступа ко всем сервисам.

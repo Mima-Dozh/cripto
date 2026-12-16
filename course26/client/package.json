@@ -10,26 +10,28 @@
     "typecheck": "npm run build && tsc -p tsconfig.tests.json",
     "start": "npm run build && node dev-server.ts",
     "test": "npm run lint && npm run typecheck && node --test tests/*.test.ts",
-    "lint": "gts lint --max-warnings=0 && npm run lint:public",
+    "lint": "node generation/generate-protocol.ts && gts lint --max-warnings=0 && npm run lint:public",
     "fix": "gts fix && npm run format:public",
     "lint:public": "prettier --check --html-whitespace-sensitivity ignore \"public/**/*.{html,css}\"",
     "format:public": "prettier --write --html-whitespace-sensitivity ignore \"public/**/*.{html,css}\""
   },
   "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
     "gts": "7.0.0",
     "prettier": "3.10.1",
     "typescript": "5.9.3"
   },
-  "overrides": {
-    "external-editor": {
-      "tmp": "0.2.7"
-    }
-  },
   "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.1",
+    "@connectrpc/connect-web": "2.4.1",
     "@noble/hashes": "2.5.0"
   },
   "imports": {
-    "#client/*": "./dist/*"
+    "#client/*": "./dist/*",
+    "#client-tools/*": "./*"
   }
 }

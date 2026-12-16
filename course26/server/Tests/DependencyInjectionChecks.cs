@@ -95,14 +95,14 @@ static class DependencyInjectionChecks
                 Request Credentials(string name)
                 {
                     string salt = security.RandomId();
-                    return new() { Login = name, Salt = salt, Hash = security.Password("Password-test-26", salt) };
+                    return new() { Login = name, Salt = salt, Hash = TestCredentials.PasswordHash("Password-test-26", salt) };
                 }
                 foreach (string name in new[] { "alice", "bobby" })
                     await application.Invoke("Register", Credentials(name), "", "test", default);
                 async Task<Response> Login(string name)
                 {
                     var saltReply = await application.Invoke("GetSalt", new() { Login = name }, "", "test", default);
-                    return await application.Invoke("Login", new() { Login = name, Hash = security.Password("Password-test-26", saltReply.Salt) }, "", "test", default);
+                    return await application.Invoke("Login", new() { Login = name, Hash = TestCredentials.PasswordHash("Password-test-26", saltReply.Salt) }, "", "test", default);
                 }
                 var alice = await Login("alice");
                 var bobby = await Login("bobby");

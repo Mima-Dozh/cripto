@@ -15,20 +15,23 @@
 
 Скрипт собирает проект и запускает API на `http://127.0.0.1:8081`,
 gRPC — на `127.0.0.1:50051`. Проверка: `GET /healthz`.
-Данные по умолчанию сохраняются в `../../data` (каталог `course26/data`).
+На HTTP-порту Grpc.AspNetCore.Web принимает бинарные запросы Connect-Web.
+Оба транспорта вызывают одни и те же реализации gRPC-сервисов; проверка Origin
+и cookie/Bearer-авторизация выполняются в `ChatEndpoint`.
+Данные по умолчанию сохраняются в `course26/data`.
 
-Запуск через SDK из этой папки:
+Запуск через SDK из корня `course26`:
 
 ```sh
-DATA_DIR=../../data dotnet run --project Course26.Server.csproj
+DATA_DIR="$PWD/data" dotnet run --project server/gRPC/Course26.Server.csproj
 ```
 
-Конфигурация и устройство DI описаны в [README сервера](../README.md).
+Конфигурация и устройство DI описаны в `server/README.md` относительно корня проекта.
 
-Код доступа к SQLite вынесен в [DataAccess](../DataAccess/README.md).
+Код доступа к SQLite вынесен в `server/DataAccess/` (описание — `server/DataAccess/README.md`).
 
 Миграции выполняются автоматически. Для обновления только схемы без RabbitMQ, Redis и HTTP:
 
 ```sh
-DATA_DIR=../../data dotnet run --project Course26.Server.csproj -- --migrate
+DATA_DIR="$PWD/data" dotnet run --project server/gRPC/Course26.Server.csproj -- --migrate
 ```

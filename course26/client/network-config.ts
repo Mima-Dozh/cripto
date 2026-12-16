@@ -1,9 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {parseEnv} from 'node:util';
+import path from 'node:path';
 
 const defaults = parseEnv(
   readFileSync(
-    process.env.COURSE26_CONFIG || new URL('../.env', import.meta.url),
+    process.env.COURSE26_CONFIG ||
+      path.join(path.dirname(import.meta.dirname), '.env'),
     'utf8',
   ),
 );

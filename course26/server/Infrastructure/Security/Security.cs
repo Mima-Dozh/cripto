@@ -1,9 +1,7 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Course26.ApplicationCore;
-using Org.BouncyCastle.Crypto.Generators;
 using static Course26.ApplicationCore.Validation;
 
 namespace Course26.Infrastructure;
@@ -15,18 +13,6 @@ public sealed class Security(DiffieHellmanConfiguration dh) : IServerSecurity
 
     public string Digest(string value) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    public string Password(string password, string salt) =>
-        Convert.ToHexStringLower(
-            SCrypt.Generate(
-                Encoding.UTF8.GetBytes(password),
-                Encoding.UTF8.GetBytes(salt),
-                16384,
-                8,
-                1,
-                64
-            )
-        );
 
     public Security() : this(new DiffieHellmanConfiguration("data")) { }
 

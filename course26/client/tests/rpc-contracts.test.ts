@@ -1,34 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  schema,
-  methods,
-  services,
-  requestTypes,
-  responseTypes,
-} from '#client/rpc/rpc-schema.js';
-import {encode, decode} from '#client/rpc/rpc.js';
+import {rpcMethods} from '#client/rpc/rpc-methods.js';
+import {encode, decode} from './protobuf.ts';
 
 await test('Every RPC has its own request and response, and key exchange has its own service', () => {
-  const routes = Object.keys(methods) as (keyof typeof methods)[];
-  assert.equal(new Set(Object.values(requestTypes)).size, routes.length);
-  assert.equal(new Set(Object.values(responseTypes)).size, routes.length);
-  assert.ok(!('Request' in schema));
-  assert.ok(!('Response' in schema));
-  for (const route of routes) {
-    assert.ok(schema[requestTypes[route]]);
-    assert.ok(schema[responseTypes[route]]);
-  }
-  assert.deepEqual(routes.filter(route => services[route] === 'Chat').sort(), [
+  const routes = Object.keys(rpcMethods) as (keyof typeof rpcMethods)[];
+  const descriptors = Object.values(rpcMethods);
+  assert.equal(
+    new Set(descriptors.map(m => m.input.typeName)).size,
+    routes.length,
+  );
+  assert.equal(
+    new Set(descriptors.map(m => m.output.typeName)).size,
+    routes.length,
+  );
+  assert.ok(descriptors.every(m => m.methodKind === 'unary'));
+  const service = (route: keyof typeof rpcMethods) =>
+    rpcMethods[route].parent.name;
+  assert.deepEqual(routes.filter(route => service(route) === 'Chat').sort(), [
     'room/ack',
     'room/cancel',
     'room/message-status',
     'room/receive',
     'room/send',
   ]);
-  assert.equal(services.state, 'Account');
-  assert.equal(services['contact/request'], 'Contacts');
-  assert.equal(services['room/create'], 'Rooms');
+  assert.equal(service('state'), 'Account');
+  assert.equal(service('contact/request'), 'Contacts');
+  assert.equal(service('room/create'), 'Rooms');
   assert.deepEqual(
     decode(
       'SendMessageRequest',
@@ -39,9 +37,9 @@ await test('Every RPC has its own request and response, and key exchange has its
     ),
     {messageId: 'a'.repeat(32), part: 0},
   );
-  assert.equal(services['key/parameters'], 'KeyExchange');
-  assert.equal(services['key/publish'], 'KeyExchange');
-  assert.equal(services['key/peer'], 'KeyExchange');
+  assert.equal(service('key/parameters'), 'KeyExchange');
+  assert.equal(service('key/publish'), 'KeyExchange');
+  assert.equal(service('key/peer'), 'KeyExchange');
   assert.deepEqual(
     decode(
       'RoomCloseRequest',

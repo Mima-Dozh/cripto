@@ -1,5 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+COPY Directory.Build.props ./
 COPY server/gRPC/Course26.Server.csproj server/gRPC/packages.lock.json ./server/gRPC/
 COPY server/DataAccess/Course26.DataAccess.csproj server/DataAccess/packages.lock.json ./server/DataAccess/
 COPY server/ApplicationCore/Course26.ApplicationCore.csproj server/ApplicationCore/packages.lock.json ./server/ApplicationCore/

@@ -6,8 +6,8 @@
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="../Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
-        <Content Include="../../.env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-        <ProjectReference Include="../Infrastructure/Course26.Infrastructure.csproj" />
+        <Compile Include="$(Course26Root)server/Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
+        <Content Include="$(Course26Root).env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <ProjectReference Include="$(Course26Root)server/Infrastructure/Course26.Infrastructure.csproj" />
     </ItemGroup>
 </Project>

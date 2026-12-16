@@ -24,6 +24,7 @@ import type {
   PartRecord,
   EncryptedMessageFragment,
   RpcReplies,
+  RpcRequests,
   Progress,
 } from '#client/shared/types.js';
 
@@ -285,21 +286,22 @@ function messaging() {
       switch (route) {
         case 'room/send': {
           assert.ok('encryptedMessage' in request);
+          const send = request as unknown as RpcRequests['room/send'];
           const fragment: EncryptedMessageFragment = {
-            v: request.v,
-            room: request.room,
-            sender: request.user,
-            cipher: request.encryptedMessage,
-            iv: request.iv,
-            delta: request.delta ?? '0'.repeat(32),
-            id: request.messageId,
-            part: request.part,
-            parts: request.parts,
-            length: request.length,
-            tag: request.tag,
-            recipient: request.recipient,
+            v: send.v,
+            room: send.room,
+            sender: send.user,
+            cipher: send.encryptedMessage,
+            iv: send.iv,
+            delta: send.delta ?? '0'.repeat(32),
+            id: send.messageId,
+            part: send.part,
+            parts: send.parts,
+            length: send.length,
+            tag: send.tag,
+            recipient: send.recipient,
           };
-          assert.equal(request.delta, undefined);
+          assert.equal(send.delta, undefined);
           const peer = r.participants.find(login => login !== user)!;
           assert.equal(fragment.recipient, peer);
           assert.equal(fragment.v, 3);
@@ -327,7 +329,7 @@ function messaging() {
         }
         case 'room/cancel':
           assert.ok('id' in request);
-          cancelled.push(request.id);
+          cancelled.push((request as RpcRequests['room/cancel']).id);
           result = {ok: true};
           break;
       }
@@ -600,8 +602,9 @@ await test('Encryption overlaps a stalled send, stays bounded and drains before 
   const transport: MessageTransport = async (route, request) => {
     assert.equal(route, 'room/send');
     assert.ok('part' in request);
-    assert.equal(request.part, sent++);
-    if (request.part === 0) {
+    const send = request as unknown as RpcRequests['room/send'];
+    assert.equal(send.part, sent++);
+    if (send.part === 0) {
       assert.equal(
         encrypted,
         1,
@@ -609,7 +612,7 @@ await test('Encryption overlaps a stalled send, stays bounded and drains before 
       );
       await firstSend.promise;
     }
-    if (request.part === request.parts - 1) {
+    if (send.part === send.parts - 1) {
       lastStarted.resolve();
       await lastSend.promise;
     }

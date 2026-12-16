@@ -42,7 +42,9 @@ public sealed class Startup(IConfiguration configuration)
 
     public void Configure(WebApplication app)
     {
-        app.UseMiddleware<GrpcWebMiddleware>();
+        app.UseMiddleware<BrowserSecurityMiddleware>();
+        app.UseRouting();
+        app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
         app.MapGet("/healthz", () => Results.Text("ok\n"));
         app.MapGrpcService<ChatService>();
         app.MapGrpcService<AuthService>();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scryptSync} from 'node:crypto';
 import {passwordHash, newPasswordSalt} from '#client/auth/password-hash.js';
-import {encode, decode} from '#client/rpc/rpc.js';
+import {encode, decode} from './protobuf.ts';
 
 await test('Browser scrypt matches existing server hashes, including UTF-8 passwords', async () => {
   const salt = '00112233445566778899aabbccddeeff';

@@ -13,6 +13,12 @@
           "Grpc.Tools": "2.76.0"
         }
       },
+      "Grpc.AspNetCore.Web": {
+        "type": "Direct",
+        "requested": "[2.76.0, )",
+        "resolved": "2.76.0",
+        "contentHash": "Iz2J0EP5GX2mXxhbI06e86Gxv8GjosPCyAZNAVYiUU91vyw+Y8lh2Jpx5w9YgLKAUSjrORhJuR63fBYFNBEolQ=="
+      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.7.0",

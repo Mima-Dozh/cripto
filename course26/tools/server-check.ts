@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {networkPort, networkValue} from '../client/network-config.ts';
+import {networkPort, networkValue} from '#project/client/network-config.ts';
 
 const mode = process.argv[2];
 if (!['--rabbitmq', '--rabbitmq-processes', '--redis'].includes(mode)) {

@@ -1,0 +1,5 @@
+<Project>
+    <PropertyGroup>
+        <Course26Root>$(MSBuildThisFileDirectory)</Course26Root>
+    </PropertyGroup>
+</Project>

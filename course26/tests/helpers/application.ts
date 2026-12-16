@@ -1,4 +1,4 @@
-import {networkPort, networkValue} from '../../client/network-config.ts';
+import {networkPort, networkValue} from '#project/client/network-config.ts';
 import type {ChildProcess} from 'node:child_process';
 import type {AddressInfo} from 'node:net';
 import {spawn} from 'node:child_process';

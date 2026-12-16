@@ -4,7 +4,6 @@ import {blockTransform, pad, unpad} from '#client/crypto/modes.js';
 import {
   canonical,
   macKey,
-  decryptMessage,
   decodeMessage,
 } from '#client/crypto/encrypted-message-fragment.js';
 import {hex, unhex, utf8, random, concat} from '#client/crypto/bytes.js';
@@ -204,46 +203,44 @@ export async function openBlocks(
     await verifyBlock(block, key, config, expected);
     execution?.signal?.throwIfAborted();
   }
+  const options = {
+    ...config,
+    iv: unhex(first.iv),
+    delta: unhex(first.delta),
+    length: first.length,
+  };
+  const executor = execution?.create(key.slice(0, 32), options, true);
   let result: Opened;
-  if (execution) {
-    const executor = execution.create(
-      key.slice(0, 32),
-      {
-        ...config,
-        iv: unhex(first.iv),
-        delta: unhex(first.delta),
-        length: first.length,
+  try {
+    const decrypt = executor
+      ? undefined
+      : blockTransform(key.slice(0, 32), options, true);
+    const plain = new Uint8Array(ordered.length * BLOCK_BYTES);
+    let part = 0;
+    for await (const block of orderedBlocks(
+      ordered.length,
+      executor?.size ?? 1,
+      async index => {
+        const cipher = unhex(ordered[index].cipher);
+        return executor
+          ? executor.transform(
+              index,
+              cipher,
+              index > 0 ? unhex(ordered[index - 1].cipher) : undefined,
+            )
+          : decrypt!(cipher);
       },
-      true,
-    );
-    try {
-      const plain = new Uint8Array(ordered.length * BLOCK_BYTES);
-      let part = 0;
-      for await (const block of orderedBlocks(
-        ordered.length,
-        executor.size,
-        index =>
-          executor.transform(
-            index,
-            unhex(ordered[index].cipher),
-            index > 0 ? unhex(ordered[index - 1].cipher) : undefined,
-          ),
-        execution.signal,
-      )) {
-        plain.set(block, part * BLOCK_BYTES);
-        progress?.(++part / ordered.length);
+      execution?.signal,
+    )) {
+      plain.set(block, part * BLOCK_BYTES);
+      part++;
+      if (executor || part % 256 === 1 || part === ordered.length) {
+        progress?.(part / ordered.length);
       }
-      result = decodeMessage(unpad(plain, config.padding, first.length));
-    } finally {
-      executor.dispose();
     }
-  } else {
-    result = decryptMessage(
-      {...first, cipher: ordered.map(block => block.cipher).join('')},
-      key,
-      config,
-      progress,
-    );
+    result = decodeMessage(unpad(plain, config.padding, first.length));
+  } finally {
+    executor?.dispose();
   }
   if (result.data.length !== result.meta.size) {
     throw new IntegrityError('Длина сообщения не совпадает');

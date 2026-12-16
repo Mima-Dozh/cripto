@@ -1,5 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+COPY Directory.Build.props ./
 COPY server/ApplicationCore/Course26.ApplicationCore.csproj server/ApplicationCore/packages.lock.json ./server/ApplicationCore/
 COPY server/Infrastructure/Course26.Infrastructure.csproj server/Infrastructure/packages.lock.json ./server/Infrastructure/
 COPY server/BrokerWorker/Course26.BrokerWorker.csproj server/BrokerWorker/packages.lock.json ./server/BrokerWorker/

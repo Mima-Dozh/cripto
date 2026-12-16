@@ -77,7 +77,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ChatApplication>()
         );
         services.AddTransient<CookieAuthentication>();
-        services.AddTransient<GrpcWebMiddleware>();
+        services.AddTransient<BrowserSecurityMiddleware>();
         services.AddHostedService<DhInitialization>();
         services.AddHostedService<SessionInitialization>();
         services.AddHostedService<BrokerInitialization>();

@@ -5,6 +5,7 @@
     "tools/**/*.ts",
     "client/tests/**/*.ts",
     "client/build.ts",
-    "client/dev-server.ts"
+    "client/dev-server.ts",
+    "client/generation/generate-protocol.ts"
   ]
 }

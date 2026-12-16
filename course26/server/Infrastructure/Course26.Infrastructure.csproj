@@ -7,7 +7,7 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
-        <ProjectReference Include="../ApplicationCore/Course26.ApplicationCore.csproj" />
+        <ProjectReference Include="$(Course26Root)server/ApplicationCore/Course26.ApplicationCore.csproj" />
         <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
         <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     </ItemGroup>

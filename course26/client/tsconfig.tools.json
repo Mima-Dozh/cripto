@@ -14,5 +14,10 @@
     "sourceMap": false,
     "allowImportingTsExtensions": true
   },
-  "include": ["dev-server.ts", "build.ts", "network-config.ts"]
+  "include": [
+    "dev-server.ts",
+    "build.ts",
+    "network-config.ts",
+    "generation/generate-protocol.ts"
+  ]
 }

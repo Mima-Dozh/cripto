@@ -1,3 +1,4 @@
+import { frame, grpcStatus } from "#project/client/tests/protobuf.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -5,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createApplication } from "./helpers/application.ts";
 import { registerRequest } from "./helpers/auth.ts";
-import { rpc, RpcError, frame } from "#client/rpc/rpc.js";
+import { rpc, RpcError } from "#client/rpc/rpc.js";
 import { passwordHash } from "#client/auth/password-hash.js";
 import type { RpcRequests } from "#client/shared/types.js";
 
@@ -20,13 +21,23 @@ test("Authentication: register login/hash/salt, fetch salt, then login with hash
         request,
         (e: unknown) => e instanceof RpcError && e.code === code,
       );
-    for (const endpoint of ["Chat/State", "Chat/ContactRequest", "Chat/RoomCreate", "Rooms/RoomSend", "Contacts/RoomReceive", "Chat/Register", "Auth/State", "Chat/PublishKey", "KeyExchange/RoomSend"]) {
+    for (const endpoint of [
+      "Chat/State",
+      "Chat/ContactRequest",
+      "Chat/RoomCreate",
+      "Rooms/RoomSend",
+      "Contacts/RoomReceive",
+      "Chat/Register",
+      "Auth/State",
+      "Chat/PublishKey",
+      "KeyExchange/RoomSend",
+    ]) {
       const response = await fetch(options.base + "/course26." + endpoint, {
         method: "POST",
-        headers: {"Content-Type": "application/grpc-web+proto"},
+        headers: { "Content-Type": "application/grpc-web+proto" },
         body: frame(new Uint8Array()),
       });
-      assert.match(new TextDecoder().decode(await response.arrayBuffer()), /grpc-status: 12/);
+      assert.equal(await grpcStatus(response), 12);
     }
     const credentials = await registerRequest("alice", "Секретный пароль 26");
     for (const invalid of [
@@ -44,7 +55,7 @@ test("Authentication: register login/hash/salt, fetch salt, then login with hash
       );
     }
     assert.equal(app.db.prepare("SELECT count(*) AS n FROM users").get()!.n, 0);
-    assert.deepEqual(await rpc("register", credentials, options), {ok: true});
+    assert.deepEqual(await rpc("register", credentials, options), { ok: true });
     await rejection(rpc("register", credentials, options), 6);
     const stored = app.db
       .prepare("SELECT salt,password FROM users WHERE login=?")

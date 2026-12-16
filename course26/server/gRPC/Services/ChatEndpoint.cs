@@ -5,23 +5,37 @@ using Grpc.Core;
 namespace Course26.Server;
 
 // Maps the public protobuf contract to transport-independent application models.
-public sealed class ChatEndpoint(IChatApplication application)
+public sealed class ChatEndpoint(IChatApplication application, CookieAuthentication cookies)
 {
     static readonly JsonParser responseParser = new(
         JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
 
-    public static IMessage ToWire(ApplicationCore.Response response,
-        Google.Protobuf.Reflection.MessageDescriptor descriptor) =>
-        responseParser.Parse(ChatJson.Write(response), descriptor);
-
-    public async Task<T> Native<T>(string method, IMessage request, ServerCallContext context)
+    public async Task<T> Call<T>(string method, IMessage request, ServerCallContext context)
         where T : IMessage<T>, new()
     {
-        var response = await Invoke(method, request,
-            context.RequestHeaders.GetValue("authorization") ?? "",
-            context.GetHttpContext().Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            context.CancellationToken);
-        return (T)ToWire(response, new T().Descriptor);
+        var http = context.GetHttpContext();
+        string origin = http.Request.Headers.Origin.ToString();
+        string host = http.Request.Host.Value ?? "";
+        if (origin != "" && origin != "http://" + host && origin != "https://" + host)
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Чужой origin"));
+
+        try
+        {
+            bool cookieMode = http.Request.Headers["X-Course26-Auth"] == "cookie";
+            string authorization = cookieMode
+                ? await cookies.Authorize(http, method)
+                : context.RequestHeaders.GetValue("authorization") ?? "";
+            var response = await Invoke(method, request, authorization,
+                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                context.CancellationToken);
+            if (cookieMode)
+                cookies.Complete(http, method, response);
+            return (T)responseParser.Parse(ChatJson.Write(response), new T().Descriptor);
+        }
+        catch (StackExchange.Redis.RedisException)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, "Хранилище сессий недоступно"));
+        }
     }
 
     public async Task<ApplicationCore.Response> Invoke(
@@ -49,8 +63,7 @@ public sealed class ChatEndpoint(IChatApplication application)
                     V = message.V, Recipient = message.Recipient,
                 };
             }
-            var result = await application.Invoke(method, input, authorization, ip, cancellation);
-            return result;
+            return await application.Invoke(method, input, authorization, ip, cancellation);
         }
         catch (ChatException e)
         {

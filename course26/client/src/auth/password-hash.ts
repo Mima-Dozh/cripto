@@ -13,11 +13,7 @@ export async function passwordHash(password: string, salt: string) {
   if (!/^[a-f0-9]{32}$/.test(salt)) {
     throw new ValidationError('Неверная соль пароля');
   }
-  // build.ts copies the dependency here; the URL also works under the browser CSP.
-  const moduleUrl = '#client/vendor/noble-hashes/scrypt.js';
-  const {scryptAsync} = (await import(
-    moduleUrl
-  )) as typeof import('@noble/hashes/scrypt.js');
+  const {scryptAsync} = await import('@noble/hashes/scrypt.js');
   try {
     // The existing server format uses UTF-8 bytes of the hex salt, not decoded bytes.
     return hex(

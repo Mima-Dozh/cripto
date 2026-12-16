@@ -6,6 +6,6 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../gRPC/Course26.Server.csproj" />
+        <ProjectReference Include="$(Course26Root)server/gRPC/Course26.Server.csproj" />
     </ItemGroup>
 </Project>

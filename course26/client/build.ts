@@ -8,14 +8,17 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import ts from 'typescript';
+import {build} from 'esbuild';
 const root = path.dirname(fileURLToPath(import.meta.url));
+execFileSync(
+  process.execPath,
+  [path.join(root, 'generation/generate-protocol.ts')],
+  {
+    stdio: 'inherit',
+  },
+);
 const tsc = path.join(root, 'node_modules/typescript/bin/tsc');
 execFileSync(process.execPath, [tsc, '-p', 'tsconfig.tools.json'], {
-  cwd: root,
-  stdio: 'inherit',
-});
-execFileSync(process.execPath, [tsc, '-p', 'tsconfig.json', '--noEmit'], {
   cwd: root,
   stdio: 'inherit',
 });
@@ -36,67 +39,39 @@ if (index.includes('<!-- include:')) {
   throw new Error('Unresolved HTML include in public/index.html');
 }
 
-rmSync(path.join(root, 'dist'), {recursive: true, force: true});
-execFileSync(process.execPath, [tsc, '-p', 'tsconfig.json'], {
-  cwd: root,
-  stdio: 'inherit',
-});
-// Node resolves #client through package.json. Browsers and workers need URLs.
-// Rewrite string literals in emitted modules and declarations, leaving source intact.
 const dist = path.join(root, 'dist');
-for (const entry of readdirSync(dist, {recursive: true, withFileTypes: true})) {
-  if (!entry.isFile() || !/\.(js|ts)$/.test(entry.name)) {
-    continue;
-  }
-  const filename = path.join(entry.parentPath, entry.name);
-  let code = readFileSync(filename, 'utf8');
-  const source = ts.createSourceFile(
-    filename,
-    code,
-    ts.ScriptTarget.ES2022,
-    true,
-  );
-  const replacements: {start: number; end: number; value: string}[] = [];
-  function visit(node: ts.Node) {
-    if (ts.isStringLiteral(node) && node.text.startsWith('#client/')) {
-      const target = path.join(dist, node.text.slice('#client/'.length));
-      const relative = path
-        .relative(path.dirname(filename), target)
-        .split(path.sep)
-        .join('/');
-      replacements.push({
-        start: node.getStart(source),
-        end: node.getEnd(),
-        value: JSON.stringify(
-          relative.startsWith('.') ? relative : './' + relative,
-        ),
-      });
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  for (const replacement of replacements.reverse()) {
-    code =
-      code.slice(0, replacement.start) +
-      replacement.value +
-      code.slice(replacement.end);
-  }
-  writeFileSync(filename, code);
-}
+const src = path.join(root, 'src');
+rmSync(dist, {recursive: true, force: true});
+execFileSync(
+  process.execPath,
+  [tsc, '-p', 'tsconfig.json', '--emitDeclarationOnly'],
+  {
+    cwd: root,
+    stdio: 'inherit',
+  },
+);
+// Keep module entry points for workers and Node tests; shared chunks preserve
+// class identity across imports. esbuild resolves aliases and npm dependencies.
+await build({
+  entryPoints: readdirSync(src, {recursive: true, withFileTypes: true})
+    .filter(entry => entry.isFile() && entry.name.endsWith('.ts'))
+    .map(entry => path.join(entry.parentPath, entry.name)),
+  outbase: src,
+  outdir: dist,
+  tsconfig: path.join(root, 'tsconfig.json'),
+  bundle: true,
+  splitting: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+});
 cpSync(publicDirectory, path.join(root, 'dist'), {
   recursive: true,
   filter: source => source !== indexTemplate && source !== viewsDirectory,
 });
 writeFileSync(path.join(root, 'dist/index.html'), index);
 cpSync(
-  path.join(root, 'node_modules/@noble/hashes'),
-  path.join(root, 'dist/vendor/noble-hashes'),
-  {
-    recursive: true,
-    filter: source =>
-      path.extname(source) === '' ||
-      source.endsWith('.js') ||
-      source.endsWith('LICENSE'),
-  },
+  path.join(root, 'node_modules/@noble/hashes/LICENSE'),
+  path.join(dist, 'noble-hashes.LICENSE'),
 );
 console.log('TypeScript client built: client/dist');

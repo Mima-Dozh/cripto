@@ -2,7 +2,7 @@
 
 **MAGENTA + Twofish**, собственный Diffie–Hellman, сервер **C# / .NET 10 / gRPC**,
 RabbitMQ, Redis для сессий и браузерный клиент «Курсовая вариант 26» на TypeScript.
-Браузер использует бинарный gRPC-Web / Protobuf через встроенный C# шлюз.
+Браузер использует Connect-Web с бинарным транспортом gRPC-Web / Protobuf; сервер принимает его через Grpc.AspNetCore.Web.
 Криптография и ключи остаются на клиенте. Node.js 24+ нужен для сборки TypeScript, локального dev-server, тестов и генераторов.
 
 ## Структура
@@ -23,7 +23,11 @@ C# сервер не раздаёт HTML или JavaScript. Клиентский
 
 ```sh
 brew install --cask dotnet-sdk
-brew install --cask docker
+brew install colima docker docker-compose docker-buildx
+mkdir -p ~/.docker/cli-plugins
+ln -sfn /opt/homebrew/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose
+ln -sfn /opt/homebrew/opt/docker-buildx/bin/docker-buildx ~/.docker/cli-plugins/docker-buildx
+colima start --cpu 4 --memory 8
 git clone https://github.com/Mima-Dozh/cripto.git
 cd cripto/course26
 npm --prefix client ci
@@ -39,6 +43,9 @@ RabbitMQ и Redis запускаются через Docker Compose, а SQLite и
 `REDIS_CONNECTION=localhost:6379`.
 Ctrl+C останавливает API и клиент; RabbitMQ, Redis, producer и consumer остаются в Docker.
 Остановка фоновых сервисов: `docker compose stop broker-producer broker-consumer broker redis`.
+Docker запускается из терминала через `colima start`; остановка виртуальной машины
+и всех её контейнеров — `colima stop`. После перезагрузки macOS перед `./start.sh`
+выполните `colima start`.
 Для внешней RabbitMQ адрес, доступный контейнерам, задайте отдельно через
 `RABBITMQ_URI_DOCKER` с AMQP-адресом, доступным контейнерам.
 
@@ -141,8 +148,8 @@ docker compose up --build
 | Интерфейс чатов, текста, файлов и изображений | `client/src/ui/app.ts` |
 | Криптографические workers, пул блоков и отмена | `client/src/workers/key-worker.ts`, `message-client.ts`, `block-worker-pool.ts`, `block-worker.ts`, `message-worker.ts` |
 | Локальная история и сохранение ключей | `client/src/storage/storage.ts`, IndexedDB |
-| Пояснительная записка для печати | `output/pdf/course26-report.pdf`, редактируемый источник: `output/report-source/report-content.json` |
-| Тесты и измерение производительности | `tests/`, `tools/benchmark.ts` |
+| Пояснительная записка для печати | `output/pdf/course26-report.pdf` |
+| Тесты и измерение производительности | `tests/`, `tests/benchmark.ts` |
 
 Web Crypto используется **только** для SHA-256, HKDF, HMAC и случайных байтов;
 На сервере Bouncy Castle используется для генерации/проверки параметров DH; scrypt
@@ -445,12 +452,25 @@ reverse proxy разделяют его IP. Произвольным forwarded-�
 Отмена браузерного fetch прекращает ожидание на клиенте; уже начатый серверный
 receive завершается не позднее таймаута. Без ACK запись доступна повторно через 30 секунд.
 
-`tools/protocol/**/*.ts` — исходные определения схемы по назначению;
-`tools/generate-protocol.ts` собирает их. Запускайте
-`node tools/generate-protocol.ts` после изменения типов, затем пересоберите сервер.
-Он создаёт `.proto` и `client/src/rpc/rpc-schema.ts`; Grpc.Tools при сборке .NET генерирует C#-сообщения и gRPC-интерфейсы.
-Браузерный codec находится в `client/src/rpc/rpc.ts`, для сборки нужны dev-зависимости TypeScript и типы Node.js; scrypt загружается из локально поставляемого `@noble/hashes`.
-Архитектура шлюза соответствует [in-process proxy gRPC-Web](https://github.com/grpc/grpc-web/blob/master/doc/in-process-proxy.md).
+Файлы `proto/**/*.proto` — единый источник контрактов API. После изменения
+контрактов запускайте `npm run generate` из корня проекта, затем пересоберите
+клиент и сервер. Зависимости генератора устанавливаются командой `npm ci --prefix client`.
+`client/generation/generate-protocol.ts` запускает локальные Buf и protoc-gen-es по `client/generation/buf.gen.yaml`
+и создаёт TypeScript-типы и дескрипторы сервисов в `client/src/rpc/gen/`.
+Сгенерированные файлы исключены из Git; вручную их не редактируют.
+Сборка клиента и проверка стиля автоматически восстанавливают их из `.proto`, в том числе при сборке Docker-образа.
+Grpc.Tools при сборке .NET генерирует C#-сообщения и gRPC-интерфейсы из тех же `.proto`.
+
+`client/src/rpc/rpc.ts` вызывает Connect-Web через `createGrpcWebTransport`.
+Кодирование Protobuf выполняет `@bufbuild/protobuf`, обработку кадров и статусов —
+Connect-Web. `rpc-methods.ts` связывает имена действий интерфейса с дескрипторами
+методов. Сборка esbuild включает зависимости в браузерную точку входа;
+scrypt поставляется локально через `@noble/hashes`.
+
+Стандартный `Grpc.AspNetCore.Web` направляет браузерные вызовы в те же сервисы,
+что и нативный gRPC. `ChatEndpoint` сохраняет проверку Origin, cookie/Bearer-авторизацию
+и привязку запроса к текущему аккаунту. Криптографические блоки по 16 байт
+по-прежнему отправляются отдельными unary-вызовами `Chat.RoomSend`.
 
 EncryptedMessageFragment содержит версию, room, sender, случайный id, part, parts, iv, delta,
 исходную длину набитой записи до набивки (`length`), cipher и tag.
@@ -472,7 +492,7 @@ docker compose up -d --wait broker redis
 export RABBITMQ_URI=amqp://localhost:5672
 export REDIS_CONNECTION=localhost:6379
 npm test
-node tools/benchmark.ts
+node tests/benchmark.ts
 ```
 
 `npm test` сначала собирает сервер, нативный gRPC-тест и клиент и выполняет строгую проверку типов всех тестов
@@ -515,9 +535,7 @@ MAGENTA имеет известные криптоаналитические с�
 Пояснительная записка обновлена 15.12.2026 по требованиям задания.
 Выполнил Можаев Дмитрий Кириллович, группа М8О-313БВ-24.
 Проверяющий — Ирбитский Илья Сергеевич. Название кафедры требует уточнения.
-Текст хранится в `output/report-source/report-content.json`.
-PDF собирается командой `python3 tools/render-report.py` (нужен пакет `reportlab`
-и шрифт Times New Roman). Версия для печати —
+Версия для печати —
 `output/pdf/course26-report.pdf`. В приложении указана ссылка из git origin:
 `https://github.com/Mima-Dozh/cripto`, каталог `course26`.
 В записке добавлены руководство пользователя и сценарий контрольного примера;

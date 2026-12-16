@@ -1,3 +1,5 @@
+import type {MessageInitShape} from '@bufbuild/protobuf';
+import type {rpcMethods} from '#client/rpc/rpc-methods.js';
 import type {SerializedError} from '#client/shared/errors.js';
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Progress = (value: number) => void;
@@ -61,20 +63,7 @@ export interface MessageDeliveryState {
   sentParts: number;
   deliveredParts: number;
 }
-export interface SendMessageRequest {
-  room: string;
-  user: string;
-  encryptedMessage: string;
-  iv: string;
-  delta?: string;
-  messageId: string;
-  part: number;
-  parts: number;
-  length: number;
-  tag: string;
-  v: number;
-  recipient: string;
-}
+export type SendMessageRequest = RpcRequests['room/send'];
 export interface FileMetadata {
   type: 'text' | 'file';
   name: string;
@@ -146,28 +135,16 @@ export interface Stores {
   messages: MessageRecord;
   parts: PartRecord;
 }
-export interface RpcRequests {
-  register: {login: string; hash: string; salt: string};
-  login: {login: string; hash: string};
-  'auth/salt': {login: string};
-  logout: Record<string, never>;
-  state: Record<string, never>;
-  'contact/request': {login: string};
-  'contact/answer': {login: string; accept: boolean};
-  'contact/remove': {login: string};
-  'room/create': CipherConfig & {peer: string};
-  'key/parameters': {room: string};
-  'key/peer': {room: string};
-  'key/publish': {room: string; publicKey: string};
-  'room/leave': {room: string; both?: boolean};
-  'room/close': {room: string};
-  'room/send': SendMessageRequest;
-  'room/message-status': {room: string; messageId: string};
-  'room/cancel': {room: string; id: string};
-  'room/receive': {room: string};
-  'room/ack': {room: string; receipt: string};
-}
-export type Route = keyof RpcRequests;
+export type Route = keyof typeof rpcMethods;
+// Protobuf presence remains optional on the wire for server validation.
+// Application calls require their fields except these explicitly optional inputs.
+type RequestInput<T> = Required<
+  Omit<T, '$typeName' | '$unknown' | 'delta' | 'both' | 'peers'>
+> &
+  Pick<T, Extract<keyof T, 'delta' | 'both' | 'peers'>>;
+export type RpcRequests = {
+  [K in Route]: RequestInput<MessageInitShape<(typeof rpcMethods)[K]['input']>>;
+};
 export type RpcReplies = {
   [K in Route]: K extends 'room/message-status'
     ? MessageDeliveryState

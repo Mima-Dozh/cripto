@@ -1,11 +1,11 @@
 data/
 node_modules/
-tools/nats-server
 output/tmp/
 .DS_Store
 build/
 server/build/
 client/dist/
+/client/src/rpc/gen/
 **/bin/
 **/obj/
 /tmp/
@@ -17,10 +17,11 @@ client/dist/
 .env.*.local
 /output/*
 !/output/pdf/
-!/output/report-source/
 /output/pdf/*
 !/output/pdf/course26-report.pdf
-/output/report-source/*
-!/output/report-source/report-content.json
-!/output/report-source/page-map.json
-!/output/report-source/README.md
+!/output/pdf/twofish-feistel.pdf
+
+# Local sources for the explanatory report
+/output/report-source/
+/tools/render-report.py
+/tools/report-figures.py

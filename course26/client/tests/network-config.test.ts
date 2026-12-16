@@ -10,7 +10,7 @@ await test('Network config: custom file, environment priority and invalid ports'
   try {
     const file = path.join(directory, 'network.env');
     await writeFile(file, 'HOST=config.example\nPORT=18081\n');
-    const moduleUrl = new URL('../network-config.ts', import.meta.url).href;
+    const moduleUrl = import.meta.resolve('#client-tools/network-config.ts');
     const script = `
       import {networkUrl} from ${JSON.stringify(moduleUrl)};
       console.log(networkUrl('HOST', 'PORT'));
