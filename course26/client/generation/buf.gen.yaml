@@ -1,6 +1,8 @@
 version: v2
 inputs:
   - directory: proto
+    exclude_paths:
+      - proto/broker
 plugins:
   - local: client/node_modules/.bin/protoc-gen-es
     out: client/src/rpc/gen

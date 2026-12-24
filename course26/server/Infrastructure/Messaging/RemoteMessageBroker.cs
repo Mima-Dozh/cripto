@@ -1,38 +1,27 @@
 using System.Collections.Concurrent;
-using System.Net.Http.Json;
 using Course26.ApplicationCore;
+using Course26.Infrastructure.BrokerRpc;
+using Grpc.Core;
+using Grpc.Net.Client;
 
 namespace Course26.Infrastructure;
-
-public sealed record BrokerWorkerRequest(
-    string Room = "",
-    string User = "",
-    string Reply = "",
-    EncryptedMessageFragment? Fragment = null,
-    string[]? Members = null,
-    DeliveredFragment? Delivered = null
-);
-
-public sealed record BrokerWorkerError(int Code, string Message, bool ApplicationError = false);
 
 // Room membership comes from SQLite during API startup. Workers declare RabbitMQ queues lazily.
 public sealed class RemoteMessageBroker : IMessageBroker, IDisposable
 {
-    readonly HttpClient writer;
-    readonly HttpClient reader;
+    readonly GrpcChannel writerChannel;
+    readonly GrpcChannel readerChannel;
+    readonly BrokerTransport.BrokerTransportClient writer;
+    readonly BrokerTransport.BrokerTransportClient reader;
     readonly ConcurrentDictionary<string, string[]> rooms = new();
 
     public RemoteMessageBroker(string producerUrl, string consumerUrl)
     {
-        writer = Client(producerUrl);
-        reader = Client(consumerUrl);
+        writerChannel = GrpcChannel.ForAddress(producerUrl);
+        readerChannel = GrpcChannel.ForAddress(consumerUrl);
+        writer = new(writerChannel);
+        reader = new(readerChannel);
     }
-
-    static HttpClient Client(string url) => new()
-    {
-        BaseAddress = new Uri(url.TrimEnd('/') + "/"),
-        Timeout = TimeSpan.FromSeconds(60),
-    };
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -44,60 +33,62 @@ public sealed class RemoteMessageBroker : IMessageBroker, IDisposable
         return Task.CompletedTask;
     }
 
-    BrokerWorkerRequest Request(string room, string user = "")
+    WorkerRequest Request(string room, string user = "")
     {
         if (!rooms.TryGetValue(room, out var members))
             throw new BrokerException(404, "Чат не найден");
-        return new(Room: room, User: user, Members: members);
+        return new() { Room = room, User = user, Members = { members } };
     }
 
-    static async Task<T> Call<T>(HttpClient client, string path, BrokerWorkerRequest request)
+    static async Task<T> Call<T>(Func<DateTime, AsyncUnaryCall<T>> invoke)
     {
         try
         {
-            using var response = await client.PostAsJsonAsync(path, request);
-            if (!response.IsSuccessStatusCode)
-            {
-                var error = await response.Content.ReadFromJsonAsync<BrokerWorkerError>();
-                if (error?.ApplicationError == true)
-                    throw new ChatException((ErrorCode)error.Code, error.Message);
-                throw new BrokerException(error?.Code ?? 503, error?.Message ?? "RabbitMQ worker недоступен");
-            }
-            return await response.Content.ReadFromJsonAsync<T>()
-                ?? throw new BrokerException(503, "Пустой ответ RabbitMQ worker");
+            using var call = invoke(DateTime.UtcNow.AddSeconds(60));
+            return await call.ResponseAsync;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            throw new BrokerException(503, "RabbitMQ worker недоступен");
-        }
+        catch (RpcException error) { throw BrokerProtocol.Error(error); }
     }
 
-    public async Task Send(string room, string user, EncryptedMessageFragment fragment) =>
-        await Call<bool>(writer, "send", Request(room, user) with { Fragment = fragment });
+    public async Task Send(string room, string user, EncryptedMessageFragment fragment)
+    {
+        var request = Request(room, user);
+        request.Fragment = BrokerProtocol.Encode(fragment);
+        await Call(deadline => writer.SendAsync(request, deadline: deadline));
+    }
 
-    public Task<BrokerMessage> Receive(string room, string user) =>
-        Call<BrokerMessage>(reader, "receive", Request(room, user));
+    public async Task<BrokerMessage> Receive(string room, string user)
+    {
+        var request = Request(room, user);
+        var packet = await Call(deadline => reader.ReceiveAsync(request, deadline: deadline));
+        return new(packet.Data.ToByteArray(), packet.Reply, packet.Status);
+    }
 
     public async Task Ack(string reply) =>
-        await Call<bool>(reader, "ack", new(Reply: reply));
+        await Call(deadline => reader.AckAsync(new() { Reply = reply }, deadline: deadline));
 
-    public async Task Discard(DeliveredFragment fragment) =>
-        await Call<bool>(reader, "discard", Request(fragment.Room, fragment.Recipient) with { Delivered = fragment });
+    public async Task Discard(DeliveredFragment fragment)
+    {
+        var request = Request(fragment.Room, fragment.Recipient);
+        request.Delivered = BrokerProtocol.Encode(fragment);
+        await Call(deadline => reader.DiscardAsync(request, deadline: deadline));
+    }
 
     public void Nack(string reply) =>
-        Call<bool>(reader, "nack", new(Reply: reply)).GetAwaiter().GetResult();
+        Call(deadline => reader.NackAsync(new() { Reply = reply }, deadline: deadline)).GetAwaiter().GetResult();
 
     public async Task Remove(string room)
     {
         // Stop outstanding reads before deleting the queues. A failed operation can be retried.
-        await Call<bool>(reader, "remove", Request(room));
-        await Call<bool>(writer, "remove", Request(room));
+        var request = Request(room);
+        await Call(deadline => reader.RemoveAsync(request, deadline: deadline));
+        await Call(deadline => writer.RemoveAsync(request, deadline: deadline));
         rooms.TryRemove(room, out _);
     }
 
     public void Dispose()
     {
-        writer.Dispose();
-        reader.Dispose();
+        writerChannel.Dispose();
+        readerChannel.Dispose();
     }
 }

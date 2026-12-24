@@ -6,6 +6,7 @@
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="Grpc.AspNetCore" Version="2.76.0" />
         <Compile Include="$(Course26Root)server/Configuration/NetworkConfiguration.cs" Link="Configuration/NetworkConfiguration.cs" />
         <Content Include="$(Course26Root).env" Link="network.env" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
         <ProjectReference Include="$(Course26Root)server/Infrastructure/Course26.Infrastructure.csproj" />

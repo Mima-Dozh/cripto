@@ -146,7 +146,7 @@ docker compose up --build
 | Регистрация, авторизация, контакты, комнаты | `server/ApplicationCore/Services/ChatApplication.cs`, `server/DataAccess/Database.cs` |
 | Подтверждённая публикация сообщений | `server/Infrastructure/Messaging/RabbitMessageBroker.cs` |
 | Чтение, ACK/NAK и повторная доставка | `server/Infrastructure/Messaging/RabbitMessageBroker.cs` |
-| Независимые процессы записи и чтения | `server/BrokerWorker/Program.cs`, `server/Infrastructure/Messaging/RemoteMessageBroker.cs` |
+| Независимые процессы записи и чтения | `server/BrokerWorker/Startup.cs`, `server/BrokerWorker/BrokerService.cs`, `server/Infrastructure/Messaging/RemoteMessageBroker.cs` |
 | Передача, получение, ACK и сборка фрагментов | `client/src/messages/message-transfer.ts` |
 | Обмен DH и подготовка парных ключей | `client/src/key-exchange/key-exchange.ts`, `client/src/key-exchange/key-context.ts` |
 | Интерфейс чатов, текста, файлов и изображений | `client/src/ui/app.ts` |
@@ -325,9 +325,14 @@ RabbitMQ хранится в новом Docker-томе `rabbit_messages`; пр�
 ## Независимые процессы брокера
 
 API, `broker-producer` и `broker-consumer` запускаются отдельно. Оба worker используют
-`RabbitMessageBroker` с разными HTTP-ручками: producer публикует, consumer получает
+`RabbitMessageBroker` через gRPC (HTTP/2): producer публикует, consumer получает
 и подтверждает. Они не обращаются друг к другу и не зависят от SQLite/Redis.
 Состав комнаты передаёт API. Очереди объявляются идемпотентно при обращении.
+Внутренний protobuf-контракт: `proto/broker/broker.proto`.
+Producer обслуживает `Send`, consumer — `Receive`, `Ack`, `Nack`, `Discard`;
+оба обслуживают `Remove` и `Check`. Старые HTTP/JSON-ручки удалены.
+Адреса `http://...` и порты остаются прежними: это gRPC без TLS по HTTP/2.
+При обновлении нужно пересобрать API и оба worker вместе.
 
 При отключённом consumer producer продолжает публикацию. При отключённом producer
 API оставляет новые сообщения в outbox, а consumer продолжает выдавать сохранённые.
@@ -339,7 +344,7 @@ docker compose restart broker-producer
 docker compose restart broker-consumer
 ```
 
-Порты workers доступны только доверенному API. `/healthz` проверяет HTTP-процесс;
+Порты workers доступны только доверенному API. gRPC-метод `BrokerTransport.Check` проверяет процесс;
 подключение к RabbitMQ проверяется при операции. Для локального Compose разрешён
 стандартный учебный аккаунт guest, порт опубликован только на loopback. Для внешнего
 брокера задайте отдельные учётные данные через `RABBITMQ_URI`/`RABBITMQ_URI_DOCKER`.

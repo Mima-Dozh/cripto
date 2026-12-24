@@ -3,6 +3,7 @@ WORKDIR /src
 COPY Directory.Build.props ./
 COPY server/ApplicationCore/Course26.ApplicationCore.csproj ./server/ApplicationCore/
 COPY server/Infrastructure/Course26.Infrastructure.csproj ./server/Infrastructure/
+COPY proto/broker ./proto/broker
 COPY server/BrokerWorker/Course26.BrokerWorker.csproj ./server/BrokerWorker/
 COPY .env ./
 COPY server/Configuration ./server/Configuration

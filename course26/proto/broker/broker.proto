@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package course26.broker;
+option csharp_namespace = "Course26.Infrastructure.BrokerRpc";
+
+import "google/protobuf/empty.proto";
+
+// Internal API-to-worker contract; not exposed to browser clients.
+service BrokerTransport {
+  rpc Check(google.protobuf.Empty) returns (google.protobuf.Empty);
+  rpc Send(WorkerRequest) returns (google.protobuf.Empty);
+  rpc Receive(WorkerRequest) returns (Packet);
+  rpc Ack(WorkerRequest) returns (google.protobuf.Empty);
+  rpc Nack(WorkerRequest) returns (google.protobuf.Empty);
+  rpc Discard(WorkerRequest) returns (google.protobuf.Empty);
+  rpc Remove(WorkerRequest) returns (google.protobuf.Empty);
+}
+
+message WorkerRequest {
+  string room = 1;
+  string user = 2;
+  string reply = 3;
+  repeated string members = 4;
+  Fragment fragment = 5;
+  Delivery delivered = 6;
+}
+
+message Fragment {
+  string recipient = 1;
+  uint32 v = 2;
+  string room = 3;
+  string sender = 4;
+  string id = 5;
+  optional uint32 part = 6;
+  uint32 parts = 7;
+  string iv = 8;
+  string delta = 9;
+  uint32 length = 10;
+  string cipher = 11;
+  string tag = 12;
+}
+
+message Delivery {
+  string room = 1;
+  string recipient = 2;
+  string sender = 3;
+  string message_id = 4;
+  uint32 part = 5;
+}
+
+message Packet {
+  bytes data = 1;
+  string reply = 2;
+  int32 status = 3;
+}

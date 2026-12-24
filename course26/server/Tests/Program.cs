@@ -2,6 +2,13 @@ using Course26;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+if (args is ["--broker-check", var workerUrl])
+{
+    using var workerChannel = GrpcChannel.ForAddress(workerUrl);
+    var worker = new Course26.Infrastructure.BrokerRpc.BrokerTransport.BrokerTransportClient(workerChannel);
+    await worker.CheckAsync(new(), deadline: DateTime.UtcNow.AddSeconds(1));
+    return;
+}
 if (args is ["--dh-storage"])
 {
     await DhStorageChecks.Run();

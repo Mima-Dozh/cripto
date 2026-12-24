@@ -3,6 +3,9 @@ using System.Net;
 using System.Net.Sockets;
 using Course26.ApplicationCore;
 using Course26.Infrastructure;
+using Course26.Infrastructure.BrokerRpc;
+using Grpc.Core;
+using Grpc.Net.Client;
 using Course26.Server.DataAccess;
 using Microsoft.Extensions.Logging.Abstractions;
 using RabbitMQ.Client;
@@ -32,11 +35,12 @@ static class RabbitProcessChecks
             process.OutputDataReceived += (_, _) => { };
             process.ErrorDataReceived += (_, _) => { };
             process.BeginOutputReadLine(); process.BeginErrorReadLine();
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
+            using var channel = GrpcChannel.ForAddress(Url);
+            var client = new BrokerTransport.BrokerTransportClient(channel);
             for (int i = 0; i < 100 && !process.HasExited; i++)
             {
-                try { if ((await http.GetAsync(Url + "/healthz")).IsSuccessStatusCode) return; }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+                try { await client.CheckAsync(new(), deadline: DateTime.UtcNow.AddSeconds(1)); return; }
+                catch (RpcException) { }
                 await Task.Delay(100);
             }
             throw new Exception(role + " startup failed");
@@ -83,9 +87,10 @@ static class RabbitProcessChecks
             await consumer.Crash(); await consumer.Start();
             Check((await broker.Receive(room, "bobby")).Status == 408, "ACKed block survived restart");
             await producer.Start();
+            await CheckGrpcContract(room, broker, producer, consumer);
             await CheckAckRecovery(uri, room, broker, consumer);
             await broker.Remove(room);
-            Console.WriteLine("RabbitMQ processes: independent startup, SIGKILL/restart, stale ACK recovery without recipient, preserved pending blocks, NACK and deletion: OK");
+            Console.WriteLine("RabbitMQ gRPC processes: contract, roles, error mapping, independent startup, SIGKILL/restart, stale ACK recovery without recipient, preserved pending blocks, NACK and deletion: OK");
         }
         finally
         {
@@ -93,6 +98,67 @@ static class RabbitProcessChecks
             using var cleanup = new RabbitMessageBroker(uri);
             await cleanup.Remove(room, ["alice", "bobby"]);
         }
+    }
+
+    static async Task CheckGrpcContract(string room, RemoteMessageBroker broker, Worker producer, Worker consumer)
+    {
+        using var writerChannel = GrpcChannel.ForAddress(producer.Url);
+        using var readerChannel = GrpcChannel.ForAddress(consumer.Url);
+        var writer = new BrokerTransport.BrokerTransportClient(writerChannel);
+        var reader = new BrokerTransport.BrokerTransportClient(readerChannel);
+        async Task Reject(Func<Task> action, StatusCode status)
+        {
+            try { await action(); throw new Exception("Invalid gRPC call accepted"); }
+            catch (RpcException error) when (error.StatusCode == status) { }
+        }
+        await Reject(async () => await reader.SendAsync(new()), StatusCode.Unimplemented);
+        await Reject(async () => await writer.ReceiveAsync(new()), StatusCode.Unimplemented);
+        await Reject(async () => await reader.AckAsync(new() { Reply = "missing" }), StatusCode.NotFound);
+        await Reject(async () => await reader.DiscardAsync(new()
+        {
+            Room = room, User = "bobby", Members = { "alice", "bobby" },
+        }), StatusCode.InvalidArgument);
+        await Reject(async () => await writer.SendAsync(new()
+        {
+            Room = room, User = "bobby", Members = { "alice", "bobby" },
+        }), StatusCode.InvalidArgument);
+        try
+        {
+            await broker.Receive(room, "outsider");
+            throw new Exception("Invalid recipient accepted");
+        }
+        catch (BrokerException error) when (error.Code == 400) { }
+        var invalid = RabbitChecks.Fragment(room, "invalid", "bobby");
+        invalid.V = 0;
+        try
+        {
+            await broker.Send(room, "bobby", invalid);
+            throw new Exception("Invalid fragment accepted");
+        }
+        catch (ChatException error) when (error.Code == ErrorCode.InvalidArgument) { }
+        // Missing part and part zero must remain distinct over protobuf.
+        foreach (uint? part in new uint?[] { null, 0, 7 })
+        {
+            var fragment = RabbitChecks.Fragment(room, "roundtrip", "bobby");
+            fragment.Part = part;
+            fragment.Parts = 9; fragment.Iv = "iv"; fragment.Delta = "delta";
+            fragment.Tag = "tag"; fragment.Length = 123;
+            await broker.Send(room, "bobby", fragment);
+            var packet = await broker.Receive(room, "bobby");
+            Check(System.Text.Encoding.UTF8.GetString(packet.Data) == ChatJson.Write(fragment),
+                "Protobuf changed a fragment field");
+            await broker.Ack(packet.Reply);
+        }
+        await using var offline = new Worker("producer", "amqp://127.0.0.1:1");
+        await offline.Start(); // Check does not depend on RabbitMQ availability.
+        using var unavailable = new RemoteMessageBroker(offline.Url, consumer.Url);
+        await unavailable.Ensure(room, "alice", "bobby");
+        try
+        {
+            await unavailable.Send(room, "bobby", RabbitChecks.Fragment(room, "offline", "bobby"));
+            throw new Exception("Unavailable RabbitMQ accepted publication");
+        }
+        catch (BrokerException error) when (error.Code == 503) { }
     }
 
     static async Task CheckAckRecovery(string uri, string room, RemoteMessageBroker broker, Worker consumer)

@@ -8,13 +8,28 @@
 ```
 
 RABBITMQ_URI задаёт AMQP URI. По умолчанию адрес собирается из RABBITMQ_HOST и
-RABBITMQ_PORT общего .env. BROKER_WORKER_URL переопределяет адрес HTTP worker;
+RABBITMQ_PORT общего .env. BROKER_WORKER_URL переопределяет адрес gRPC worker (HTTP/2);
 иначе используются PRODUCER_HOST/PORT или CONSUMER_HOST/PORT.
 API получает BROKER_PRODUCER_URL и BROKER_CONSUMER_URL.
 
-Producer: POST /send. Consumer: POST /receive, /ack, /nack. Оба: POST /remove.
-GET /healthz сообщает о готовности HTTP-процесса. Запрос содержит room, members,
-user и fragment либо reply. Внутренние ручки доступны только доверенному API.
+Сервис `course26.broker.BrokerTransport`:
+- Producer: `Send`.
+- Consumer: `Receive`, `Ack`, `Nack`, `Discard`.
+- Оба: `Remove` и `Check`.
+
+`Check` сообщает о готовности gRPC-процесса без подключения к RabbitMQ.
+Запрос содержит room, members, user и fragment, reply или delivered.
+Контракт находится в `../../proto/broker/broker.proto`.
+Настройка сервера — `Startup.cs`, обработчики — `BrokerService.cs`.
+Старые HTTP/JSON-ручки удалены; внутренние методы доступны только доверенному API.
+URL сохраняет схему `http://`: worker использует HTTP/2 без TLS.
+API и оба worker необходимо обновлять вместе.
+
+Проверка процесса из корня проекта после сборки Tests:
+
+```sh
+dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --broker-check http://127.0.0.1:8082
+```
 
 Канал publisher использует confirms; consumer держит не более одного ожидающего
 ACK блока на получателя. Через 30 секунд неподтверждённый блок возвращается в очередь.

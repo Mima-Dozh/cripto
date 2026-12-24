@@ -51,8 +51,9 @@ DLL напрямую DATA_DIR по умолчанию равен `data` отно
 - `DataAccess/Migrations/` — версии схемы и автоматическое применение миграций.
 - `Infrastructure/Sessions/RedisSessionStore.cs` — сессии в Redis с фиксированным TTL.
 - `Infrastructure/Messaging/RabbitMessageBroker.cs` — устойчивые очереди, publisher confirms и удаление по ACK.
-- `Infrastructure/Messaging/RemoteMessageBroker.cs` — HTTP-клиент двух независимых workers.
-- `BrokerWorker/Program.cs` — отдельный процесс в режиме producer или consumer.
+- `Infrastructure/Messaging/RemoteMessageBroker.cs` — gRPC-клиент двух независимых workers.
+- `BrokerWorker/Startup.cs` — запуск gRPC-процесса в режиме producer или consumer.
+- `BrokerWorker/BrokerService.cs` — внутренние gRPC-методы работы с RabbitMQ.
 - `Infrastructure/Security/Security.cs` — совместимый scrypt (Bouncy Castle), SHA-256, RNG и проверка DH.
 - `Tests/` — исполняемый тест настоящего HTTP/2 gRPC-клиента.
 

@@ -1,8 +1,9 @@
 import { networkPort, networkValue } from "#project/client/network-config.ts";
 import type { ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { promisify } from "node:util";
 import net from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
@@ -109,8 +110,11 @@ export async function createApplication({ dataDir }: { dataDir: string }) {
       );
       for (let i = 0; ; i++) {
         try {
-          if ((await fetch("http://127.0.0.1:" + workerPort + "/healthz")).ok)
-            break;
+          await promisify(execFile)(process.env.DOTNET_BIN || "dotnet", [
+            "server/Tests/bin/Release/net10.0/GrpcSmoke.dll",
+            "--broker-check", "http://127.0.0.1:" + workerPort,
+          ]);
+          break;
         } catch {}
         if (i > 600 || worker.exitCode !== null) throw Error(logs);
         await new Promise((r) => setTimeout(r, 50));

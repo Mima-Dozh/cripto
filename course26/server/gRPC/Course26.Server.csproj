@@ -14,6 +14,6 @@
         <ProjectReference Include="$(Course26Root)server/Infrastructure/Course26.Infrastructure.csproj" />
         <PackageReference Include="Grpc.AspNetCore" Version="2.76.0" />
         <ProjectReference Include="$(Course26Root)server/DataAccess/Course26.DataAccess.csproj" />
-        <Protobuf Include="$(Course26Root)proto/**/*.proto" ProtoRoot="$(Course26Root)proto" GrpcServices="Both" />
+        <Protobuf Include="$(Course26Root)proto/**/*.proto" Exclude="$(Course26Root)proto/broker/**/*.proto" ProtoRoot="$(Course26Root)proto" GrpcServices="Both" />
     </ItemGroup>
 </Project>

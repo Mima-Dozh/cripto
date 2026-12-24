@@ -6,6 +6,10 @@
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="Google.Protobuf" Version="3.31.1" />
+        <PackageReference Include="Grpc.Net.Client" Version="2.76.0" />
+        <PackageReference Include="Grpc.Tools" Version="2.76.0" PrivateAssets="All" />
+        <Protobuf Include="$(Course26Root)proto/broker/broker.proto" ProtoRoot="$(Course26Root)proto" GrpcServices="Both" />
         <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
         <ProjectReference Include="$(Course26Root)server/ApplicationCore/Course26.ApplicationCore.csproj" />
         <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
