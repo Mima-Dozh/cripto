@@ -9,7 +9,7 @@ public sealed record DeliveryReceipt(
 // Durable outbox and delivery evidence. All access is serialized by ChatApplication.
 public interface IMessageDeliveryStore
 {
-    void Queue(EncryptedMessageFragment fragment, string recipient);
+    string Queue(EncryptedMessageFragment fragment, string recipient);
     MessageDeliveryState? Status(string room, string sender, string messageId);
     string? FragmentStatus(string room, string sender, string messageId, uint part);
     IReadOnlyList<OutgoingFragment> Due(long now, int limit);

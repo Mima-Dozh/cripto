@@ -40,6 +40,7 @@ interface Elements {
   closeChat: HTMLButtonElement;
   fingerprint: HTMLElement;
   messages: HTMLElement;
+  sendQueue: HTMLUListElement;
   encryptProgress: HTMLProgressElement;
   sendProgress: HTMLProgressElement;
   receiveProgress: HTMLProgressElement;

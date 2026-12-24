@@ -16,6 +16,7 @@ import {MessageClient} from '#client/workers/message-client.js';
 import {
   BlockSendQueue,
   MAX_PENDING_BLOCKS,
+  MAX_IN_FLIGHT_BLOCKS,
 } from '#client/messages/block-send-queue.js';
 import type {
   BlockWorkerPort,
@@ -291,7 +292,7 @@ await test(
     const queued: number[] = [];
     const queue = new BlockSendQueue(async block => {
       sent.push(block.part);
-      if (block.part === 0) {
+      if (block.part < MAX_IN_FLIGHT_BLOCKS) {
         await stalled.promise;
       }
     }, controller);
@@ -312,7 +313,10 @@ await test(
     assert.equal(queued.length, 0, 'later results must not overtake part zero');
     (await firstResult.promise)();
     await full.promise;
-    assert.deepEqual(sent, [0]);
+    assert.deepEqual(
+      sent,
+      Array.from({length: MAX_IN_FLIGHT_BLOCKS}, (_, i) => i),
+    );
     assert.deepEqual(
       queued,
       Array.from({length: MAX_PENDING_BLOCKS}, (_, i) => i),

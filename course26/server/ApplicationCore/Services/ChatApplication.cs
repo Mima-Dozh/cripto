@@ -133,8 +133,9 @@ public sealed class ChatApplication(
         }
     }
 
-    public async Task DispatchMessages(CancellationToken cancellation)
+    public async Task<bool> DispatchMessages(CancellationToken cancellation)
     {
+        const int batchSize = 16;
         await dispatchGate.WaitAsync(cancellation);
         try
         {
@@ -147,10 +148,12 @@ public sealed class ChatApplication(
             finally { gate.Release(); }
             IReadOnlyList<OutgoingFragment> batch;
             await gate.WaitAsync(cancellation);
-            try { batch = delivery.Due(UtcNow, 16); }
+            try { batch = delivery.Due(UtcNow, batchSize); }
             finally { gate.Release(); }
+            int published = 0;
             foreach (var item in batch)
             {
+                cancellation.ThrowIfCancellationRequested();
                 await gate.WaitAsync(cancellation);
                 try
                 {
@@ -165,6 +168,7 @@ public sealed class ChatApplication(
                     // Broker I/O must not block API acceptance, cancellation or recipient ACKs.
                     await broker.Send(item.Fragment.Room, item.Recipient, item.Fragment);
                     sent = true;
+                    published++;
                 }
                 catch (Exception e) when (e is BrokerException or ChatException)
                 {
@@ -179,6 +183,8 @@ public sealed class ChatApplication(
                 }
                 finally { gate.Release(); }
             }
+            // Drain a backlog without sleeping between batches; failures retain their retry delay.
+            return batch.Count == batchSize && published > 0;
         }
         finally { dispatchGate.Release(); }
     }
@@ -468,8 +474,8 @@ public sealed class ChatApplication(
             Require(Matches(e.Cipher, "[a-f0-9]{32}") && e.Parts == expectedParts,
                 "Блок должен содержать 16 байт; число блоков должно учитывать набивку");
             // Commit the encrypted payload before acknowledging acceptance to the sender.
-            delivery.Queue(e, recipient);
-            return DeliveryResponse(delivery.Status(rid, user, e.Id)!);
+            string status = delivery.Queue(e, recipient);
+            return new() { Ok = true, MessageId = e.Id, Status = status };
         }
         if (route == "RoomCancel")
         {

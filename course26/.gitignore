@@ -1,19 +1,47 @@
-data/
+# Dependencies and build output
 node_modules/
-.DS_Store
+bin/
+obj/
 build/
-server/build/
-client/dist/
+dist/
+*.tsbuildinfo
 /client/src/rpc/gen/
-**/bin/
-**/obj/
-/tmp/
+packages.lock.json
+package-lock.json
+
+# Runtime data and logs
+data/
+logs/
 *.log
+*.pid
+*.pid.lock
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.sqlite3-journal
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Caches and test results
+.cache/
+.eslintcache
+coverage/
+.nyc_output/
+TestResults/
+test-results/
+playwright-report/
+
+# Local configuration and generated documents
+.DS_Store
 .env.local
 .env.*.local
+/tmp/
 /output/
 
 # Local sources for the explanatory report

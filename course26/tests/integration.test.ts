@@ -565,7 +565,9 @@ test(
       assert.match(login.cookie, /expires=/i);
       assert.match(login.cookie, /path=\/(?:;|$)/i);
       const cookie = login.cookie.split(";")[0];
-      assert.equal((await cookieCall("State", {}, cookie)).reply.user, "alice");
+      const stateCookie = await cookieCall("State", {}, cookie);
+      assert.equal(stateCookie.reply.user, "alice");
+      assert.equal(stateCookie.cookie, "", "State must not renew a fixed-lifetime cookie");
       assert.equal((await cookieCall("State")).code, 16);
       assert.equal((await cookieCall("Logout", {}, cookie, "bobby")).code, 16);
       assert.equal((await cookieCall("Logout", {}, cookie)).code, 16);

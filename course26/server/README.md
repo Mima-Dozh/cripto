@@ -18,7 +18,8 @@ dotnet build gRPC/Course26.Server.csproj -c Release
 
 Скрипт использует `course26/data`, сохраняя существующую SQLite. При запуске
 DLL напрямую DATA_DIR по умолчанию равен `data` относительно текущего каталога.
-Пакеты NuGet зафиксированы в `packages.lock.json` каждого проекта.
+Пакеты NuGet восстанавливаются по `.csproj`. Файлы `packages.lock.json` создаются
+локально и игнорируются Git; Docker не требует их наличия.
 
 Сетевые значения загружаются из корневого `.env` (при сборке копируется как
 `network.env`). `COURSE26_CONFIG` задаёт другой путь. Переменные окружения
@@ -170,13 +171,16 @@ dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --rabbitmq amqp://localhos
 После сборки `Tests/GrpcSmoke.csproj` из корня проекта:
 
 ```sh
+dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --dh-storage
 dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --dh /tmp/course26-dh-check-new
-dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --di /tmp/course26-dh-check-new/dh-parameters.json
+dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --di /tmp/course26-dh-check-new
 ```
 
 Для `--dh` выбирайте новый тестовый каталог, отдельно от рабочих данных.
 Проверяются генерация, повторная загрузка, проверка публичных ключей и сохранение
-параметров комнаты. `--di` также проверяет передачу новых параметров через
+параметров комнаты. `--dh-storage` проверяет хранение p/g в SQLite,
+конкурентную инициализацию и отказ от некорректных параметров. `--di` принимает
+каталог с подготовленной SQLite и также проверяет передачу новых параметров через
 protobuf и подключение к новым и старым комнатам.
 
 Обработчики `ChatService`, `AuthService`, `KeyExchangeService`, `AccountService`,

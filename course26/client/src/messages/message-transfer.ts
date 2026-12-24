@@ -37,7 +37,6 @@ export type MessageTransport = <K extends MessageRoute>(
   signal?: AbortSignal,
 ) => Promise<RpcReplies[K]>;
 export type SendProgress =
-  | {type: 'start'; room: string; id: string}
   | {type: 'part'; part: number; parts: number}
   | {type: 'encrypt' | 'send'; value: number};
 export type ReceiveProgress = {type: 'receive' | 'decrypt'; value: number};
@@ -90,10 +89,10 @@ export class MessageTransfer {
       throw new ValidationError('Неверный размер сообщения');
     }
     const id = hex(random(16));
-    progress({type: 'start', room: room.id, id});
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener('abort', abort, {once: true});
+    let sentParts = 0;
     const queue = new BlockSendQueue(async encryptedFragment => {
       const {part, parts} = encryptedFragment;
       controller.signal.throwIfAborted();
@@ -119,7 +118,7 @@ export class MessageTransfer {
         }
       }
       controller.signal.throwIfAborted();
-      progress({type: 'send', value: (part + 1) / parts});
+      progress({type: 'send', value: ++sentParts / parts});
     }, controller);
     try {
       await this.compute(
@@ -190,8 +189,8 @@ export class MessageTransfer {
       throw new IntegrityError('Неверный отправитель или получатель');
     }
     const messageId = room.id + '|' + fragment.sender + '|' + fragment.id;
-    progress({type: 'receive', value: (fragment.part + 1) / fragment.parts});
-    if (!(await this.storage.loadMessage(messageId))) {
+    const complete = await this.storage.loadMessage(messageId);
+    if (!complete) {
       signal?.throwIfAborted();
       const address = {
         id: messageId + '|' + fragment.part,
@@ -210,16 +209,22 @@ export class MessageTransfer {
       signal?.throwIfAborted();
       await this.storage.savePart({...address, encryptedBlock: fragment});
     }
+    const receivedParts = complete
+      ? fragment.parts
+      : await this.storage.countParts(messageId);
+    progress({type: 'receive', value: receivedParts / fragment.parts});
     // The final block is ACKed only after the complete message is decrypted and saved.
-    await this.assemble(
-      room.id,
-      fragment.sender,
-      fragment.id,
-      fragment.parts,
-      signal,
-      {room, ready},
-      progress,
-    );
+    if (receivedParts === fragment.parts) {
+      await this.assemble(
+        room.id,
+        fragment.sender,
+        fragment.id,
+        fragment.parts,
+        {room, ready},
+        signal,
+        progress,
+      );
+    }
     signal?.throwIfAborted();
     await this.transport(
       'room/ack',
@@ -235,8 +240,8 @@ export class MessageTransfer {
     sender: string,
     id: string,
     parts: number,
+    context: {room: MessageRoom; ready: RoomKeys},
     signal?: AbortSignal,
-    context?: {room: MessageRoom; ready: RoomKeys},
     progress: (event: ReceiveProgress) => void = () => {},
   ) {
     const messageId = room + '|' + sender + '|' + id;
@@ -246,14 +251,9 @@ export class MessageTransfer {
     if ((await this.storage.countParts(messageId)) !== parts) {
       return;
     }
-    const chunks = (await this.storage.parts(messageId)).sort(
-      (a, b) => a.part - b.part,
-    );
+    const chunks = await this.storage.parts(messageId);
     signal?.throwIfAborted();
     if (chunks.length !== parts) {
-      return;
-    }
-    if (!context) {
       return;
     }
     const key = context.ready.keys.get(sender);
@@ -294,16 +294,13 @@ export class MessageTransfer {
   }
 
   async restoreHistory(
+    context: {room: MessageRoom; ready: RoomKeys},
     signal?: AbortSignal,
-    context?: {room: MessageRoom; ready: RoomKeys},
     progress: (event: ReceiveProgress) => void = () => {},
   ): Promise<void> {
     const visited = new Set<string>();
     for (const part of await this.storage.parts()) {
-      if (
-        visited.has(part.messageId) ||
-        (context && part.room !== context.room.id)
-      ) {
+      if (visited.has(part.messageId) || part.room !== context.room.id) {
         continue;
       }
       visited.add(part.messageId);
@@ -313,8 +310,8 @@ export class MessageTransfer {
         part.sender,
         part.message,
         part.parts,
-        signal,
         context,
+        signal,
         progress,
       );
     }

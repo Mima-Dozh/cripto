@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
         ));
         services.AddSingleton<IChatStore>(provider => provider.GetRequiredService<Database>());
         services.AddSingleton<IMessageDeliveryStore>(provider => provider.GetRequiredService<Database>());
+        services.AddSingleton<IDhParameterStore>(provider => provider.GetRequiredService<Database>());
         services.AddSingleton<IMessageBroker>(_ => new RemoteMessageBroker(
             options.BrokerProducerUrl,
             options.BrokerConsumerUrl
@@ -66,7 +67,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IConnectionMultiplexer>(),
             options.RedisKeyPrefix
         ));
-        services.AddSingleton(new DiffieHellmanConfiguration(options.DataDirectory));
+        services.AddSingleton<DiffieHellmanConfiguration>();
         services.AddSingleton<IServerSecurity, Security>();
         services.AddSingleton(TimeProvider.System);
         // Both transports must share sessions, room connections and receipts.

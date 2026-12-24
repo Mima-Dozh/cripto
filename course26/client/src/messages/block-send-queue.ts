@@ -1,10 +1,11 @@
 import type {EncryptedMessageFragment} from '#client/shared/types.js';
 
-// Includes the block currently being sent: at most 512 bytes of queued ciphertext.
+// Includes in-flight blocks: at most 512 bytes of queued ciphertext.
 export const MAX_PENDING_BLOCKS = 32;
+export const MAX_IN_FLIGHT_BLOCKS = 8;
 
 export class BlockSendQueue {
-  private tail: Promise<void> = Promise.resolve();
+  private readonly active = new Set<Promise<void>>();
   private readonly pending = new Set<Promise<void>>();
 
   constructor(
@@ -14,12 +15,7 @@ export class BlockSendQueue {
 
   async enqueue(block: EncryptedMessageFragment): Promise<void> {
     this.controller.signal.throwIfAborted();
-    // Network requests stay ordered, while the producer can encrypt ahead.
-    const task = this.tail.then(async () => {
-      this.controller.signal.throwIfAborted();
-      await this.send(block);
-    });
-    this.tail = task;
+    const task = this.dispatch(block);
     this.pending.add(task);
     void task.then(
       () => this.pending.delete(task),
@@ -34,8 +30,26 @@ export class BlockSendQueue {
     this.controller.signal.throwIfAborted();
   }
 
+  private async dispatch(block: EncryptedMessageFragment): Promise<void> {
+    while (this.active.size >= MAX_IN_FLIGHT_BLOCKS) {
+      await Promise.race(this.active);
+    }
+    this.controller.signal.throwIfAborted();
+    const task = Promise.resolve().then(() => {
+      this.controller.signal.throwIfAborted();
+      return this.send(block);
+    });
+    this.active.add(task);
+    try {
+      await task;
+    } finally {
+      this.active.delete(task);
+    }
+  }
+
   async drain(): Promise<void> {
-    await this.tail;
+    // Also wait for cancelled requests to settle before reporting failure.
+    await Promise.allSettled(this.pending);
     this.controller.signal.throwIfAborted();
   }
 }

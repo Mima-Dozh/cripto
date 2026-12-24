@@ -10,6 +10,8 @@ client/src/rpc/gen
 
 **/bin
 **/obj
+**/packages.lock.json
+**/package-lock.json
 
 # Local broker binaries are not included in images.
 tools/nats-server

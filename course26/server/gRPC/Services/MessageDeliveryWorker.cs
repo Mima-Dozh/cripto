@@ -7,12 +7,11 @@ public sealed class MessageDeliveryWorker(ChatApplication application, ILogger<M
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await application.DispatchMessages(stoppingToken);
+                if (await application.DispatchMessages(stoppingToken)) continue;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception e)
@@ -21,7 +20,7 @@ public sealed class MessageDeliveryWorker(ChatApplication application, ILogger<M
             }
             try
             {
-                if (!await timer.WaitForNextTickAsync(stoppingToken)) break;
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }

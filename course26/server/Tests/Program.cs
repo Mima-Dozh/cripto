@@ -2,6 +2,11 @@ using Course26;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+if (args is ["--dh-storage"])
+{
+    await DhStorageChecks.Run();
+    return;
+}
 if (args is ["--delivery"])
 {
     await MessageDeliveryChecks.Run();
@@ -37,9 +42,9 @@ if (args is ["--migrations"])
     await MigrationChecks.Run();
     return;
 }
-if (args is ["--di", var dhFile])
+if (args is ["--di", var parametersDirectory])
 {
-    await DependencyInjectionChecks.Run(dhFile);
+    await DependencyInjectionChecks.Run(parametersDirectory);
     return;
 }
 if (args is ["--di"])
@@ -56,8 +61,7 @@ try
     throw new Exception("Unauthenticated state accepted");
 }
 catch (RpcException e) when (e.StatusCode == StatusCode.Unauthenticated) { }
-var security = new Course26.Infrastructure.Security();
-string salt = security.RandomId();
+string salt = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
 var credentials = new RegisterRequest {
     Login = "native_client", Salt = salt, Hash = TestCredentials.PasswordHash("Native-test-26", salt)
 };

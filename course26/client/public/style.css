@@ -32,12 +32,6 @@ header {
   text-decoration: none;
   color: var(--green);
 }
-.brand small {
-  font-size: 12px;
-  font-weight: 400;
-  margin-left: 16px;
-  color: #71847a;
-}
 #identity {
   margin-left: auto;
 }
@@ -100,7 +94,6 @@ label input,
 label select {
   margin-top: 6px;
 }
-h1,
 h2,
 h3,
 p {
@@ -116,34 +109,27 @@ h3 {
 }
 /* Экран входа и регистрации */
 #auth {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 8vw;
-  max-width: 1100px;
-  margin: 12vh auto;
-  padding: 0 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  max-width: 560px;
+  min-height: calc(100dvh - 82px);
+  margin: 0 auto;
+  padding: 32px 24px;
 }
 .welcome {
-  padding-top: 35px;
-}
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  color: #687e71;
-}
-h1 {
-  font-size: clamp(30px, 4vw, 49px);
-  line-height: 1.16;
-  letter-spacing: -0.04em;
-  margin: 24px 0;
+  text-align: center;
 }
 .welcome p {
   color: #62746b;
 }
 .pills {
   display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 30px 0;
+  margin: 18px 0;
 }
 .pills span {
   background: #e7efe7;
@@ -318,6 +304,16 @@ aside {
   word-break: break-all;
 }
 /* История и карточки сообщений */
+#sendQueue {
+  margin: 0 30px 12px;
+  padding: 12px 12px 12px 30px;
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: #e7efe7;
+  border-radius: 8px;
+  font-size: 13px;
+}
 #messages {
   height: 42vh;
   min-height: 220px;
@@ -457,17 +453,6 @@ textarea {
 }
 /* Адаптация для планшетов */
 @media (max-width: 800px) {
-  #auth {
-    grid-template-columns: 1fr;
-    margin: 35px auto;
-    gap: 25px;
-  }
-  .welcome {
-    padding-top: 0;
-  }
-  .brand small {
-    display: none;
-  }
   #workspace {
     grid-template-columns: 230px 1fr;
   }
@@ -506,12 +491,6 @@ textarea {
   }
   .room {
     min-width: 150px;
-  }
-  .welcome h1 {
-    font-size: 34px;
-  }
-  .pills {
-    flex-wrap: wrap;
   }
   .composeBottom {
     flex-wrap: wrap;

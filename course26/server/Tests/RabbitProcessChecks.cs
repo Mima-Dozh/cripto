@@ -103,7 +103,7 @@ static class RabbitProcessChecks
         {
             db = new Database(directory);
             db.CreateRoom(room, "alice", "bobby", "Twofish", "CBC", "PKCS7");
-            var security = new Security();
+            var security = new Security(new DiffieHellmanConfiguration(db));
             var sessions = new Sessions(security);
             ChatApplication Application() => new(db!, db!, broker, sessions, security,
                 TimeProvider.System, NullLogger<ChatApplication>.Instance);

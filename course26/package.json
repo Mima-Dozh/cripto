@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "./start.sh",
-    "test": "npm run lint && npm run build:server && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --di && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --migrations && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --delivery && npm run test:redis && npm run test:rabbitmq && npm run test:rabbitmq-processes && npm run typecheck && node --test client/tests/*.test.ts tests/*.test.ts",
+    "test": "npm run lint && npm run build:server && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --di && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --migrations && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --dh-storage && dotnet server/Tests/bin/Release/net10.0/GrpcSmoke.dll --delivery && npm run test:redis && npm run test:rabbitmq && npm run test:rabbitmq-processes && npm run typecheck && node --test client/tests/*.test.ts tests/*.test.ts",
     "build": "npm --prefix client run build && npm run build:server",
     "generate": "node client/generation/generate-protocol.ts",
     "typecheck": "npm --prefix client run build && node client/node_modules/typescript/bin/tsc -p tsconfig.json",

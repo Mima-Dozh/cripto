@@ -7,7 +7,8 @@ static class DhChecks
 {
     public static void Run(string directory)
     {
-        var configuration = new DiffieHellmanConfiguration(directory);
+        using var store = new Database(directory);
+        var configuration = new DiffieHellmanConfiguration(store);
         var parameters = configuration.Parameters;
         var security = new Security(configuration);
         var p = new BigInteger(Convert.FromHexString(parameters.ModulusHex), true, true);
@@ -33,7 +34,7 @@ static class DhChecks
             catch (ChatException) { rejected = true; }
             if (!rejected) throw new Exception("Invalid public key accepted");
         }
-        if (new DiffieHellmanConfiguration(directory).Parameters != parameters)
+        if (new DiffieHellmanConfiguration(store).Parameters != parameters)
             throw new Exception("Parameters changed after reload");
         security.PublicValid("4".PadLeft(512, '0'), security.LegacyDhParameters.ModulusHex);
         using (var db = new Database(directory))
@@ -43,6 +44,8 @@ static class DhChecks
         }
         using (var reopened = new Database(directory))
         {
+            if (new DiffieHellmanConfiguration(reopened).Parameters != parameters)
+                throw new Exception("Database reload changed DH parameters");
             var room = reopened.FindRoom("generated").Single();
             if (room["dhModulus"]!.GetValue<string>() != parameters.ModulusHex
                 || room["dhGenerator"]!.GetValue<string>() != parameters.GeneratorHex)

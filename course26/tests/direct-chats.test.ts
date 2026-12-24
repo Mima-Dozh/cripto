@@ -13,6 +13,7 @@ import {registerRequest, loginRequest} from './helpers/auth.ts';
 import {rpc, RpcError} from '#client/rpc/rpc.js';
 import {newKey, derive} from '#client/crypto/diffie-hellman.js';
 import {sendMessageRequest} from '#client/messages/message-request.js';
+import {BlockSendQueue} from '#client/messages/block-send-queue.js';
 import {keyContext} from '#client/key-exchange/key-context.js';
 import {hex, random, utf8} from '#client/crypto/bytes.js';
 import type {
@@ -141,6 +142,31 @@ test('Direct chats: reject groups, preserve two-person encryption and reject a t
       parts: 1,
     };
     let blockCount = 0;
+    const accepted: number[] = [];
+    let releaseFirst!: () => void;
+    const first = new Promise<void>(resolve => {
+      releaseFirst = resolve;
+    });
+    const controller = new AbortController();
+    const outgoing = new BlockSendQueue(async block => {
+      // Force part 1 to reach the real API before part 0.
+      if (block.part === 0) {
+        await first;
+      }
+      controller.signal.throwIfAborted();
+      try {
+        await call(
+          'alice',
+          'room/send',
+          sendMessageRequest(block, config.mode),
+        );
+        accepted.push(block.part);
+      } finally {
+        if (block.part === 1) {
+          releaseFirst();
+        }
+      }
+    }, controller);
     for await (const block of sealBlocks(
       data,
       meta,
@@ -150,8 +176,11 @@ test('Direct chats: reject groups, preserve two-person encryption and reject a t
     )) {
       assert.equal(block.part, blockCount++);
       assert.equal(block.cipher.length, 32);
-      await call('alice', 'room/send', sendMessageRequest(block, config.mode));
+      await outgoing.enqueue(block);
     }
+    await outgoing.drain();
+    assert.equal(accepted.length, blockCount);
+    assert.notEqual(accepted[0], 0);
     const received = new Map<number, EncryptedMessageFragment>();
     const blocksDeadline = Date.now() + 20000;
     while (received.size < blockCount && Date.now() < blocksDeadline) {

@@ -69,15 +69,6 @@ public sealed class CookieAuthentication(
             context.Response.Cookies.Append(CookieName, response.Token, cookieOptions);
             response.Token = "";
         }
-        else if (method == "State" && response.User.Length > 0
-            && context.Request.Cookies.TryGetValue(CookieName, out string? token))
-        {
-            // Old releases scoped the cookie to Chat; Auth must also receive it.
-            var cookieOptions = Options(context);
-            cookieOptions.MaxAge = ChatApplication.SessionLifetime;
-            context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/course26.Chat/" });
-            context.Response.Cookies.Append(CookieName, token, cookieOptions);
-        }
         else if (method == "Logout")
         {
             context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/course26.Chat/" });

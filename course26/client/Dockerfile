@@ -1,7 +1,7 @@
 FROM node:24-alpine AS build
 WORKDIR /app/client
-COPY client/package.json client/package-lock.json ./
-RUN npm ci
+COPY client/package.json ./
+RUN npm install --package-lock=false
 COPY package.json /app/
 COPY proto /app/proto
 COPY client/generation ./generation

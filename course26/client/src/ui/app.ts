@@ -2,6 +2,7 @@ import {membersOf, messageRoom, isDirectRoom} from '#client/rooms/rooms.js';
 import {newPasswordSalt, passwordHash} from '#client/auth/password-hash.js';
 import {KeyExchange} from '#client/key-exchange/key-exchange.js';
 import {MessageTransfer} from '#client/messages/message-transfer.js';
+import {MessageSendQueue} from '#client/messages/message-send-queue.js';
 import {keyStorage, messageStorage} from '#client/storage/chat-storage.js';
 import {WorkerClient} from '#client/workers/worker-client.js';
 import {MessageClient} from '#client/workers/message-client.js';
@@ -47,13 +48,69 @@ const keyWorker = new WorkerClient<KeyWorkerRequest>('/workers/key-worker.js');
 const messageWorker = new MessageClient();
 let keyController = new AbortController();
 let messageController = new AbortController();
-let busy = false;
+const sendQueue = new MessageSendQueue(() => {
+  renderSendQueue();
+  renderLists();
+});
 let paused = false;
 let receiving = false;
 let syncing = false;
-let transfer: {room: string; id: string} | null = null;
-let urls: string[] = [];
+const messageRows = new Map<string, {element: HTMLElement; urls: string[]}>();
+let messageRenderVersion = 0;
 let noticeTimer: number | undefined;
+function clearMessages() {
+  messageRenderVersion++;
+  for (const row of messageRows.values()) {
+    for (const url of row.urls) {
+      URL.revokeObjectURL(url);
+    }
+  }
+  messageRows.clear();
+  getElement('messages').replaceChildren();
+}
+interface ChatProgress {
+  encrypt: number;
+  send: number;
+  receive: number;
+  decrypt: number;
+  operation: string;
+}
+const chatProgress = new Map<string, ChatProgress>();
+function renderSendQueue() {
+  const entries = selected ? sendQueue.entries(selected.id) : [];
+  const list = getElement('sendQueue');
+  list.replaceChildren();
+  list.hidden = entries.length === 0;
+  for (const entry of entries) {
+    const item = document.createElement('li');
+    item.textContent = `${entry.active ? 'Отправляется' : 'В очереди'}: ${entry.label}`;
+    list.append(item);
+  }
+  getElement('sendButton').textContent = entries.length
+    ? 'Добавить в очередь'
+    : 'Отправить';
+}
+function renderProgress() {
+  const progress = selected ? chatProgress.get(selected.id) : undefined;
+  getElement('encryptProgress').value = progress?.encrypt ?? 0;
+  getElement('sendProgress').value = progress?.send ?? 0;
+  getElement('receiveProgress').value = progress?.receive ?? 0;
+  getElement('decryptProgress').value = progress?.decrypt ?? 0;
+  getElement('operation').textContent = progress?.operation ?? 'Готово';
+}
+function updateProgress(room: string, update: Partial<ChatProgress>) {
+  const progress = chatProgress.get(room) ?? {
+    encrypt: 0,
+    send: 0,
+    receive: 0,
+    decrypt: 0,
+    operation: 'Готово',
+  };
+  chatProgress.set(room, {...progress, ...update});
+  if (selected?.id === room) {
+    renderProgress();
+  }
+}
 function localDatabase(): IDBDatabase {
   if (!db) {
     throw new StateError('Требуется вход');
@@ -131,19 +188,24 @@ function peerOf(r: Room) {
     .map(m => m.login)
     .join(', ');
 }
-function pauseTransfers() {
+function pauseTransfers(cancelSending = true) {
   paused = true;
   messageController.abort();
   messageController = new AbortController();
-  getElement('operation').textContent =
-    'Операции отменены; получение приостановлено';
+  if (selected && cancelSending) {
+    sendQueue.cancel(selected.id);
+    updateProgress(selected.id, {
+      operation: 'Операции отменены; получение приостановлено',
+    });
+  }
 }
-function stop() {
-  pauseTransfers();
+function stop(cancelSending = true) {
+  pauseTransfers(cancelSending);
   keyController.abort();
   keyController = new AbortController();
 }
 async function signOut(remote = true) {
+  sendQueue.cancelAll();
   stop();
   if (remote && user) {
     await api('logout', {});
@@ -154,11 +216,9 @@ async function signOut(remote = true) {
   state = null;
   selected = null;
   secret = null;
-  for (const url of urls) {
-    URL.revokeObjectURL(url);
-  }
-  urls = [];
-  getElement('messages').replaceChildren();
+  chatProgress.clear();
+  renderProgress();
+  clearMessages();
   getElement('chat').hidden = true;
   getElement('empty').hidden = false;
   db?.close();
@@ -214,7 +274,6 @@ async function signedIn() {
     rooms: await roomHistory(localDatabase(), []),
   };
   renderLists();
-  await messageTransfer.restoreHistory(messageController.signal);
   await sync();
 }
 function setAuthBusy(value: boolean) {
@@ -272,18 +331,19 @@ function validateConfirmation() {
 }
 getElement('registerPassword').oninput = validateConfirmation;
 getElement('confirmPassword').oninput = validateConfirmation;
-getElement('authForm').onsubmit = authAction('loginError', async () => {
-  if (!getElement('authForm').reportValidity()) {
-    return;
-  }
-  const login = getElement('login').value;
-  const password = getElement('password').value;
+async function signIn(login: string, password: string) {
   const {salt} = await api('auth/salt', {login});
   const hash = await passwordHash(password, salt);
   const r = await api('login', {login, hash});
   user = r.user;
   getElement('password').value = '';
   await signedIn();
+}
+getElement('authForm').onsubmit = authAction('loginError', async () => {
+  if (!getElement('authForm').reportValidity()) {
+    return;
+  }
+  await signIn(getElement('login').value, getElement('password').value);
 });
 getElement('registerForm').onsubmit = authAction('registerError', async () => {
   validateConfirmation();
@@ -291,14 +351,22 @@ getElement('registerForm').onsubmit = authAction('registerError', async () => {
     return;
   }
   const login = getElement('registerLogin').value;
+  const password = getElement('registerPassword').value;
   const salt = newPasswordSalt();
-  const hash = await passwordHash(getElement('registerPassword').value, salt);
+  const hash = await passwordHash(password, salt);
   await api('register', {login, hash, salt});
   getElement('registerForm').reset();
-  showAuthForm(false);
-  getElement('login').value = login;
-  getElement('password').focus();
-  notice('Аккаунт создан. Введите пароль, чтобы войти.');
+  try {
+    await signIn(login, password);
+  } catch (error) {
+    if (!isAbortError(error)) {
+      showAuthForm(false);
+      getElement('login').value = login;
+      getElement('loginError').textContent =
+        'Аккаунт создан, но не удалось войти: ' + errorMessage(error);
+      getElement('password').focus();
+    }
+  }
 });
 getElement('logout').onclick = action(() => signOut());
 getElement('refresh').onclick = action(() => sync());
@@ -394,6 +462,10 @@ function renderLists() {
         : r.connected
           ? ' · подключён'
           : '');
+    const queued = sendQueue.entries(r.id).length;
+    if (queued) {
+      sub.textContent += ` · отправка: ${queued}`;
+    }
     b.append(name, sub);
     getElement('rooms').append(b);
   }
@@ -418,10 +490,17 @@ async function sync() {
       return;
     }
     state = {...nextState, rooms};
+    for (const roomId of sendQueue.rooms()) {
+      const room = rooms.find(room => room.id === roomId);
+      if (!room || room.archived || !room.connected) {
+        sendQueue.cancel(roomId);
+      }
+    }
     if (selected) {
       const next = state.rooms.find(r => r.id === selected?.id);
       if (!next) {
         stop();
+        clearMessages();
         selected = null;
         secret = null;
         getElement('chat').hidden = true;
@@ -447,10 +526,10 @@ async function sync() {
   }
 }
 async function select(id: string) {
-  if (busy) {
-    throw new StateError('Сначала завершите или отмените передачу');
+  if (selected?.id !== id) {
+    clearMessages();
   }
-  stop();
+  stop(false);
   selected = state?.rooms.find(r => r.id === id) ?? null;
   if (!selected) {
     return;
@@ -459,6 +538,7 @@ async function select(id: string) {
   paused = false;
   getElement('chat').hidden = false;
   getElement('empty').hidden = true;
+  renderChat();
   await prepare();
   renderLists();
   renderChat();
@@ -481,12 +561,12 @@ async function prepare() {
     secret = ready;
     if (restore && ready && messageTransfer) {
       await messageTransfer.restoreHistory(
-        signal,
         {room: messageRoom(room), ready},
+        signal,
         event => {
-          getElement(
-            event.type === 'receive' ? 'receiveProgress' : 'decryptProgress',
-          ).value = event.value;
+          if (!signal.aborted) {
+            updateProgress(room.id, {[event.type]: event.value});
+          }
         },
       );
       signal.throwIfAborted();
@@ -497,6 +577,8 @@ function renderChat() {
   if (!selected) {
     return;
   }
+  renderProgress();
+  renderSendQueue();
   getElement('chatTitle').textContent = peerOf(selected);
   getElement('chatInfo').textContent =
     `${selected.algorithm} / ${selected.mode} / ${selected.padding} · ` +
@@ -525,7 +607,7 @@ function renderChat() {
   getElement('resume').disabled = readOnly;
   getElement('leave').disabled = !selected.connected;
   getElement('sendButton').disabled =
-    readOnly || busy || !selected.connected || !secret;
+    readOnly || !selected.connected || !secret;
 }
 getElement('join').onclick = action(async () => {
   if (!keyExchange) {
@@ -571,93 +653,142 @@ async function renderMessages() {
   const rid = currentRoom().id;
   const sessionDb = db;
   const sessionUser = user;
+  const version = ++messageRenderVersion;
+  const isCurrent = () =>
+    version === messageRenderVersion &&
+    selected?.id === rid &&
+    db === sessionDb &&
+    user === sessionUser;
   const records = (await all(sessionDb, 'messages'))
     .filter(x => x.room === rid)
     .sort((a, b) => a.time - b.time);
-  if (selected?.id !== rid || db !== sessionDb || user !== sessionUser) {
+  if (!isCurrent()) {
     return;
   }
-  for (const u of urls) {
-    URL.revokeObjectURL(u);
-  }
-  urls = [];
-  getElement('messages').replaceChildren();
-  for (const m of records) {
-    const row = document.createElement('article');
-    row.className = 'bubble' + (m.sender === user ? ' mine' : '');
-    const who = document.createElement('small');
-    who.textContent =
-      m.sender +
-      ' · ' +
-      new Date(m.time).toLocaleTimeString('ru', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    row.append(who);
-    if (m.meta.type === 'text') {
-      const p = document.createElement('p');
-      p.textContent = text(new Uint8Array(await m.blob.arrayBuffer()));
-      if (selected?.id !== rid || db !== sessionDb || user !== sessionUser) {
-        return;
+  const pending = new Map<string, {element: HTMLElement; urls: string[]}>();
+  let committed = false;
+  try {
+    for (const m of records) {
+      if (messageRows.has(m.id)) {
+        continue;
       }
-      row.append(p);
-    } else {
-      const p = document.createElement('p');
-      p.textContent = m.meta.name + ' · ' + m.blob.size + ' байт';
-      row.append(p);
-      if (
-        ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(
-          m.meta.mime,
-        )
-      ) {
-        const img = document.createElement('img');
-        img.src = URL.createObjectURL(m.blob);
-        urls.push(img.src);
-        img.alt = m.meta.name;
-        row.append(img);
+      const row = document.createElement('article');
+      const urls: string[] = [];
+      pending.set(m.id, {element: row, urls});
+      row.className = 'bubble' + (m.sender === user ? ' mine' : '');
+      const who = document.createElement('small');
+      who.textContent =
+        m.sender +
+        ' · ' +
+        new Date(m.time).toLocaleTimeString('ru', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      row.append(who);
+      if (m.meta.type === 'text') {
+        const p = document.createElement('p');
+        p.textContent = text(new Uint8Array(await m.blob.arrayBuffer()));
+        if (!isCurrent()) {
+          return;
+        }
+        row.append(p);
+      } else {
+        const p = document.createElement('p');
+        p.textContent = m.meta.name + ' · ' + m.blob.size + ' байт';
+        row.append(p);
+        if (
+          ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(
+            m.meta.mime,
+          )
+        ) {
+          const img = document.createElement('img');
+          img.src = URL.createObjectURL(m.blob);
+          urls.push(img.src);
+          img.alt = m.meta.name;
+          row.append(img);
+        }
+        row.append(
+          button('Сохранить файл', async () => {
+            if (window.showSaveFilePicker) {
+              const handle = await window.showSaveFilePicker({
+                suggestedName: m.meta.name,
+              });
+              const out = await handle.createWritable();
+              await out.write(m.blob);
+              await out.close();
+            } else {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(m.blob);
+              a.download = m.meta.name;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+            }
+          }),
+        );
       }
-      row.append(
-        button('Сохранить файл', async () => {
-          if (window.showSaveFilePicker) {
-            const handle = await window.showSaveFilePicker({
-              suggestedName: m.meta.name,
-            });
-            const out = await handle.createWritable();
-            await out.write(m.blob);
-            await out.close();
-          } else {
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(m.blob);
-            a.download = m.meta.name;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-          }
-        }),
-      );
     }
-    getElement('messages').append(row);
+    if (!isCurrent()) {
+      return;
+    }
+    const container = getElement('messages');
+    const followBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight <
+      48;
+    const ids = new Set(records.map(record => record.id));
+    let changed = false;
+    for (const [id, row] of messageRows) {
+      if (!ids.has(id)) {
+        row.element.remove();
+        for (const url of row.urls) {
+          URL.revokeObjectURL(url);
+        }
+        messageRows.delete(id);
+        changed = true;
+      }
+    }
+    for (const [id, row] of pending) {
+      messageRows.set(id, row);
+    }
+    for (const [index, record] of records.entries()) {
+      const row = messageRows.get(record.id)!.element;
+      const current = container.children.item(index);
+      if (current !== row) {
+        container.insertBefore(row, current);
+        changed = true;
+      }
+    }
+    committed = true;
+    if (changed && followBottom) {
+      container.scrollTop = container.scrollHeight;
+    }
+  } finally {
+    if (!committed) {
+      for (const row of pending.values()) {
+        for (const url of row.urls) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    }
   }
-  getElement('messages').scrollTop = getElement('messages').scrollHeight;
 }
 getElement('sendForm').onsubmit = action(async () => {
-  if (busy || !selected?.connected || !secret) {
+  if (!selected?.connected || selected.archived || !secret) {
     throw new StateError('Подключитесь и дождитесь обмена ключами');
   }
   const r = selected;
   const ready = secret;
   const service = messageTransfer;
-  const signal = messageController.signal;
   if (!service) {
     throw new StateError('Требуется вход');
   }
   const file = getElement('file').files?.[0];
-  let bytes: Bytes;
+  const message = getElement('messageText').value;
+  let textBytes: Bytes | undefined;
   let meta: FileMetadata;
   if (file) {
     if (file.size > 16 * 1024 * 1024) {
       throw new ValidationError('Максимальный размер файла — 16 МиБ');
     }
-    bytes = new Uint8Array(await file.arrayBuffer());
     meta = {
       type: 'file',
       name: file.name,
@@ -665,58 +796,65 @@ getElement('sendForm').onsubmit = action(async () => {
       size: file.size,
     };
   } else {
-    bytes = utf8(getElement('messageText').value);
-    if (!bytes.length) {
+    textBytes = utf8(message);
+    if (!textBytes.length) {
       throw new ValidationError('Введите сообщение или выберите файл');
     }
-    if (bytes.length > 16 * 1024 * 1024) {
+    if (textBytes.length > 16 * 1024 * 1024) {
       throw new ValidationError('Сообщение слишком большое');
     }
     meta = {
       type: 'text',
       name: 'message.txt',
       mime: 'text/plain',
-      size: bytes.length,
+      size: textBytes.length,
     };
   }
-  signal.throwIfAborted();
-  busy = true;
-  renderChat();
-  try {
-    await service.send(messageRoom(r), ready, bytes, meta, signal, event => {
-      switch (event.type) {
-        case 'start':
-          transfer = {room: event.room, id: event.id};
-          break;
-        case 'part':
-          getElement('operation').textContent =
-            `Блок ${event.part + 1} из ${event.parts}`;
-          break;
-        case 'encrypt':
-          getElement('encryptProgress').value = event.value;
-          break;
-        case 'send':
-          getElement('sendProgress').value = event.value;
-          break;
-      }
-    });
+  const label = file ? file.name : message.slice(0, 60);
+  const sending = sendQueue.enqueue(r.id, label, async signal => {
     signal.throwIfAborted();
-    getElement('messageText').value = '';
-    getElement('file').value = '';
-    getElement('fileName').textContent = 'До 16 МиБ';
-    getElement('operation').textContent = 'Передано брокеру';
-    getElement('encryptProgress').value = 1;
-    await renderMessages();
-  } catch (e) {
-    if (service === messageTransfer && signal === messageController.signal) {
-      pauseTransfers();
+    if (service !== messageTransfer) {
+      throw new DOMException('Аккаунт изменён', 'AbortError');
     }
-    throw e;
-  } finally {
-    busy = false;
-    transfer = null;
-    renderChat();
-  }
+    updateProgress(r.id, {encrypt: 0, send: 0, operation: 'Шифрование'});
+    try {
+      // Read a file only at the head of the queue, preserving submission order.
+      const bytes = file
+        ? new Uint8Array(await file.arrayBuffer())
+        : textBytes!;
+      signal.throwIfAborted();
+      await service.send(messageRoom(r), ready, bytes, meta, signal, event => {
+        if (signal.aborted || service !== messageTransfer) {
+          return;
+        }
+        switch (event.type) {
+          case 'part':
+            updateProgress(r.id, {
+              operation: `Блок ${event.part + 1} из ${event.parts}`,
+            });
+            break;
+          case 'encrypt':
+          case 'send':
+            updateProgress(r.id, {[event.type]: event.value});
+            break;
+        }
+      });
+      signal.throwIfAborted();
+      updateProgress(r.id, {operation: 'Принято сервером', encrypt: 1});
+      if (selected?.id === r.id) {
+        await renderMessages();
+      }
+    } catch (error) {
+      if (!signal.aborted && service === messageTransfer) {
+        updateProgress(r.id, {operation: `Ошибка отправки: ${label}`});
+      }
+      throw error;
+    }
+  });
+  getElement('messageText').value = '';
+  getElement('file').value = '';
+  getElement('fileName').textContent = 'До 16 МиБ';
+  await sending;
 });
 async function receiveLoop() {
   if (receiving || !selected || !secret || !messageTransfer) {
@@ -740,15 +878,20 @@ async function receiveLoop() {
         ready,
         signal,
         event => {
-          getElement(
-            event.type === 'receive' ? 'receiveProgress' : 'decryptProgress',
-          ).value = event.value;
+          if (!signal.aborted && service === messageTransfer) {
+            updateProgress(room.id, {[event.type]: event.value});
+          }
         },
       );
       signal.throwIfAborted();
       if (received) {
         await renderMessages();
-        getElement('operation').textContent = 'Фрагмент получен и подтверждён';
+        signal.throwIfAborted();
+        if (!sendQueue.entries(room.id).length) {
+          updateProgress(room.id, {
+            operation: 'Фрагмент получен и подтверждён',
+          });
+        }
       }
     }
   } catch (error) {
@@ -762,16 +905,12 @@ async function receiveLoop() {
     receiving = false;
   }
 }
-getElement('cancel').onclick = action(async () => {
-  const t = transfer;
-  const service = messageTransfer;
+getElement('cancel').onclick = action(() => {
   pauseTransfers();
-  if (t && service) {
-    await service.cancel(t.room, t.id);
-  }
 });
 getElement('resume').onclick = action(async () => {
   paused = false;
+  updateProgress(currentRoom().id, {operation: 'Получение возобновлено'});
   await sync();
 });
 setInterval(() => {

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Course26.ApplicationCore;
 using Org.BouncyCastle.Crypto.Agreement;
 using Org.BouncyCastle.Crypto.Generators;
@@ -7,9 +6,9 @@ using BigInteger = Org.BouncyCastle.Math.BigInteger;
 
 namespace Course26.Infrastructure;
 
-public sealed class DiffieHellmanConfiguration(string directory)
+public sealed class DiffieHellmanConfiguration(IDhParameterStore store)
 {
-    readonly Lazy<DhParameters> parameters = new(() => LoadOrGenerate(directory));
+    readonly Lazy<DhParameters> parameters = new(() => LoadOrGenerate(store));
 
     public DhParameters Parameters => parameters.Value;
 
@@ -18,42 +17,22 @@ public sealed class DiffieHellmanConfiguration(string directory)
         DHStandardGroups.rfc3526_2048.P.ToString(16), "02"
     );
 
-    static DhParameters LoadOrGenerate(string directory)
+    static DhParameters LoadOrGenerate(IDhParameterStore store)
     {
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, "dh-parameters.json");
-        if (File.Exists(path))
-            return Read(path);
+        var stored = store.GetDhParameters();
+        if (stored != null)
+            return Validate(stored);
 
         var generator = new DHParametersGenerator();
         generator.Init(2048, 128, new SecureRandom());
         var generated = generator.GenerateParameters();
         var result = new DhParameters(generated.P.ToString(16), generated.G.ToString(16));
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(result));
-            try
-            {
-                File.Move(temporary, path, overwrite: false);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                return Read(path);
-            }
-            return result;
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        // A concurrent server may have persisted its group while we generated ours.
+        return Validate(store.GetOrAddDhParameters(result));
     }
 
-    static DhParameters Read(string path)
+    static DhParameters Validate(DhParameters result)
     {
-        var result = JsonSerializer.Deserialize<DhParameters>(File.ReadAllText(path))
-            ?? throw new InvalidOperationException("Invalid DH parameters file");
         if (result.ModulusHex == null || result.GeneratorHex == null
             || !System.Text.RegularExpressions.Regex.IsMatch(result.ModulusHex, "\\A[0-9a-fA-F]{512}\\z")
             || !System.Text.RegularExpressions.Regex.IsMatch(result.GeneratorHex, "\\A[0-9a-fA-F]{1,512}\\z"))

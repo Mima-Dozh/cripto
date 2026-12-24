@@ -58,15 +58,17 @@ static class MigrationChecks
         try
         {
             var migrator = new SqliteMigrator();
-            Check(MigrationCatalog.All.Count == 1, "Expected one initial migration");
+            Check(MigrationCatalog.All.Count == 2, "Expected initial schema and DH parameters migration");
             using (var fresh = Open(Path.Combine(directory, "fresh.sqlite")))
             {
                 Sql(fresh, "PRAGMA foreign_keys=ON");
-                Check(migrator.Apply(fresh).SequenceEqual(new[] { 1 }), "Initial schema not applied");
-                Check((long)Sql(fresh, "SELECT count(*) FROM schema_migrations")! == 1,
-                    "Expected one history entry");
-                Check((long)Sql(fresh, "SELECT count(*) FROM sqlite_master WHERE type='table'")! == 8,
-                    "Initial schema must create all seven application tables and history");
+                Check(migrator.Apply(fresh).SequenceEqual(new[] { 1, 2 }), "Schema not applied");
+                Check((long)Sql(fresh, "SELECT count(*) FROM schema_migrations")! == 2,
+                    "Expected two history entries");
+                Check((long)Sql(fresh, "SELECT count(*) FROM sqlite_master WHERE type='table'")! == 9,
+                    "Schema must create all eight application tables and history");
+                Check((long)Sql(fresh, "SELECT count(*) FROM dh_parameters")! == 0,
+                    "Empty database must wait for DH generation");
                 Check((long)Sql(fresh, "SELECT count(*) FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")! == 0,
                     "Initial schema must not create explicit indexes");
                 Sql(fresh, """
@@ -111,6 +113,30 @@ static class MigrationChecks
                 var members = database.Members("direct");
                 Check(members.Count == 2 && members[1].PublicKey == "public-key",
                     "Restart lost room members or public key");
+            }
+            using (var previousSchema = Open(Path.Combine(directory, "dh-upgrade.sqlite")))
+            {
+                new SqliteMigrator(MigrationCatalog.All.Take(1)).Apply(previousSchema);
+                Sql(previousSchema, """
+                    INSERT INTO users VALUES('alice','salt','hash');
+                    INSERT INTO rooms(id,a,b,dhModulus,dhGenerator,publicA,publicB)
+                    VALUES('room','alice','bobby','modulus','generator','public-a','public-b');
+                    """);
+                string checksum = (string)Sql(previousSchema,
+                    "SELECT checksum FROM schema_migrations WHERE version=1")!;
+                Check(migrator.Apply(previousSchema).SequenceEqual(new[] { 2 }),
+                    "Existing database must apply only DH migration");
+                Check((string)Sql(previousSchema, "SELECT modulus_hex FROM dh_parameters")! == "modulus"
+                    && (string)Sql(previousSchema, "SELECT generator_hex FROM dh_parameters")! == "generator",
+                    "Existing room parameters were not reused");
+                Check((string)Sql(previousSchema, "SELECT publicA || ':' || publicB FROM rooms")! == "public-a:public-b"
+                    && (string)Sql(previousSchema, "SELECT password FROM users")! == "hash",
+                    "DH migration changed room keys or accounts");
+                Check((string)Sql(previousSchema, "SELECT checksum FROM schema_migrations WHERE version=1")! == checksum,
+                    "DH migration rewrote initial history");
+                Reject(() => Sql(previousSchema,
+                    "INSERT INTO dh_parameters VALUES(2,'other-modulus','other-generator')"));
+                Check(migrator.Apply(previousSchema).Count == 0, "DH migration ran twice");
             }
             using (var existing = Open(Path.Combine(directory, "existing.sqlite")))
             {
@@ -224,7 +250,7 @@ static class MigrationChecks
                 .ToArray();
             int[] counts = await Task.WhenAll(runners);
             Check(
-                counts.Order().SequenceEqual(new[] { 0, 1 }),
+                counts.Order().SequenceEqual(new[] { 0, 2 }),
                 "Concurrent startup applied migrations twice"
             );
         }
@@ -234,7 +260,7 @@ static class MigrationChecks
             Directory.Delete(directory, true);
         }
         Console.WriteLine(
-            "Migrations: unified schema, existing database rejection, pending upgrades, "
+            "Migrations: schema, DH upgrade, existing database rejection, pending upgrades, "
                 + "idempotency, checksums, downgrade rejection, atomic rollback and "
                 + "concurrent startup: OK"
         );

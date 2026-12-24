@@ -28,7 +28,7 @@ public sealed partial class Database : IMessageDeliveryStore
             Count(rows[0], "parts"), Count(rows[0], "accepted"), Count(rows[0], "sent"), Count(rows[0], "delivered"));
     }
 
-    public void Queue(EncryptedMessageFragment fragment, string recipient)
+    public string Queue(EncryptedMessageFragment fragment, string recipient)
     {
         var e = fragment;
         if (e.V != 3 || string.IsNullOrEmpty(e.Recipient) || e.Recipient != recipient)
@@ -53,24 +53,36 @@ public sealed partial class Database : IMessageDeliveryStore
         if (Text(stored, "payload_hash") != hash)
             throw new ChatException(ErrorCode.AlreadyExists, "Фрагмент с этим message_id и part уже содержит другие данные");
         transaction.Commit();
+        return Text(message, "status");
     }
 
     public string? FragmentStatus(string room, string sender, string messageId, uint part)
     {
-        var message = Status(room, sender, messageId);
-        if (message?.Status == "cancelled") return "cancelled";
-        var rows = Query("SELECT status FROM message_fragments WHERE room=? AND sender=? AND message_id=? AND part=?",
-            room, sender, messageId, Number(part));
-        return rows.Count == 0 ? null : Text(rows[0], "status");
+        var rows = Query("""
+            SELECT CASE WHEN m.status='cancelled' THEN 'cancelled' ELSE f.status END AS status
+            FROM messages m LEFT JOIN message_fragments f
+                ON f.room=m.room AND f.sender=m.sender AND f.message_id=m.message_id AND f.part=?
+            WHERE m.room=? AND m.sender=? AND m.message_id=?
+            """,
+            Number(part), room, sender, messageId);
+        return rows.Count == 0 || rows[0]["status"] == null ? null : Text(rows[0], "status");
     }
 
     public IReadOnlyList<OutgoingFragment> Due(long now, int limit) =>
         Query("""
-            SELECT f.payload,m.recipient,f.attempts FROM message_fragments f
-            JOIN messages m USING(room,sender,message_id) JOIN rooms r ON r.id=m.room
-            WHERE f.status='queued' AND m.status NOT IN ('cancelled','delivered')
-                AND r.closed=0 AND f.retry_at<=?
-            ORDER BY f.retry_at,f.rowid LIMIT ?
+            WITH pending AS (
+                SELECT f.payload,m.recipient,f.attempts,f.retry_at,f.rowid AS sequence,
+                    m.updated_utc,
+                    row_number() OVER (
+                        PARTITION BY f.room,f.sender,f.message_id ORDER BY f.retry_at,f.part
+                    ) AS position
+                FROM message_fragments f
+                JOIN messages m USING(room,sender,message_id) JOIN rooms r ON r.id=m.room
+                WHERE f.status='queued' AND m.status NOT IN ('cancelled','delivered')
+                    AND r.closed=0 AND f.retry_at<=?
+            )
+            SELECT payload,recipient,attempts FROM pending
+            ORDER BY position,updated_utc,retry_at,sequence LIMIT ?
             """, Number(now), Number(limit))
         .Select(row => new OutgoingFragment(ChatJson.Read<EncryptedMessageFragment>(Text(row, "payload")),
             Text(row, "recipient"), checked((int)Count(row, "attempts")))).ToList();

@@ -1,6 +1,7 @@
 using Course26.Configuration;
 using Microsoft.Extensions.Configuration;
 using Course26.ApplicationCore;
+using Course26.Infrastructure;
 using Course26.Server;
 using Course26.Server.DataAccess;
 using Grpc.Core;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 
 static class DependencyInjectionChecks
 {
-    public static async Task Run(string? parametersFile = null)
+    public static async Task Run(string? parametersDirectory = null)
     {
         var core = typeof(ChatApplication).Assembly;
         string[] forbidden =
@@ -44,10 +45,19 @@ static class DependencyInjectionChecks
         string directory = Path.Combine(Path.GetTempPath(), "course26-di-" + Guid.NewGuid());
         try
         {
-            if (parametersFile != null)
+            if (parametersDirectory != null)
             {
-                Directory.CreateDirectory(directory);
-                File.Copy(parametersFile, Path.Combine(directory, "dh-parameters.json"));
+                using var source = new Database(parametersDirectory);
+                using var destination = new Database(directory);
+                destination.GetOrAddDhParameters(source.GetDhParameters()
+                    ?? throw new Exception("Source database has no DH parameters"));
+            }
+            else
+            {
+                using var destination = new Database(directory);
+                destination.GetOrAddDhParameters(
+                    DiffieHellmanConfiguration.LegacyParameters with { GeneratorHex = "04" }
+                );
             }
             var broker = new TestBroker();
             var clock = new TestTimeProvider();
@@ -73,6 +83,9 @@ static class DependencyInjectionChecks
             {
                 var application = provider.GetRequiredService<IChatApplication>();
                 var security = provider.GetRequiredService<IServerSecurity>();
+                if (!ReferenceEquals(provider.GetRequiredService<IDhParameterStore>(),
+                    provider.GetRequiredService<Database>()))
+                    throw new Exception("DH parameters do not use the shared database");
                 security.PublicValid("4".PadLeft(512, '0'), security.LegacyDhParameters.ModulusHex);
                 if (!ReferenceEquals(application, provider.GetRequiredService<ChatApplication>()))
                     throw new Exception("Transports do not share state");

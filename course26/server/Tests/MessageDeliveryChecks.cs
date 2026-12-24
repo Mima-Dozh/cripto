@@ -21,12 +21,12 @@ static class MessageDeliveryChecks
         string directory = Path.Combine(Path.GetTempPath(), "course26-delivery-" + Guid.NewGuid());
         var broker = new TestBroker();
         var clock = new TestClock();
-        var security = new Security();
-        var sessions = new Sessions(security);
         Database? db = null;
         try
         {
             db = new Database(directory);
+            var security = new Security(new DiffieHellmanConfiguration(db));
+            var sessions = new Sessions(security);
             db.CreateRoom("room", "alice", "bobby", "Twofish", "CBC", "PKCS7");
             ChatApplication Application() => new(db!, db!, broker, sessions, security, clock, NullLogger<ChatApplication>.Instance);
             var app = Application();
@@ -78,6 +78,7 @@ static class MessageDeliveryChecks
             await app.DispatchMessages(default);
             Check((await Status(id)).Status == "sent", "Outbox did not resume after restart");
             await Join();
+            Check((await Send(first)).Status == "sent", "Retry must return the current sent status");
             var packet = await Call("RoomReceive", new() { Room = "room" }, "bobby");
             Check(packet.Message?.Id == id, "Wrong received message");
             Check((await Status(id)).Status != "delivered", "Receive is not delivery confirmation");
@@ -98,7 +99,7 @@ static class MessageDeliveryChecks
             var second = await Call("RoomReceive", new() { Room = "room" }, "bobby");
             await Call("RoomAck", new() { Room = "room", Receipt = second.Receipt }, "bobby");
             Check((await Status(id)).Status == "delivered", "All fragments ACKed but message not delivered");
-            await Send(first);
+            Check((await Send(first)).Status == "delivered", "Retry must return the terminal status");
             Check((await Status(id)).Status == "delivered", "Retry regressed terminal status");
             var addressedRetry = Fragment(id, 0, 2); addressedRetry.Recipient = "bobby";
             await Send(addressedRetry);
@@ -203,6 +204,30 @@ static class MessageDeliveryChecks
             var many = Block(600); many.Id = new('2', 32); many.Parts = 1001; many.Length = 16000;
             await Send(many);
             await Call("RoomCancel", new() { Room = "room", Id = many.Id });
+
+            // A large message must not hold later messages behind every one of its blocks.
+            string bulkId = new('4', 32), shortId = new('5', 32);
+            for (uint part = 0; part < 40; part++) await Send(Fragment(bulkId, part, 40));
+            await Send(Fragment(shortId));
+            broker.Unavailable = true;
+            Check(!await app.DispatchMessages(default), "Broker outage caused a busy retry loop");
+            broker.Unavailable = false;
+            clock.Seconds += 3;
+            Check(await app.DispatchMessages(default), "Full batch did not request immediate continuation");
+            Check(broker.Pending.Any(packet =>
+                ChatJson.Read<EncryptedMessageFragment>(Encoding.UTF8.GetString(packet.Data)).Id == shortId),
+                "A later short message was starved by the large message");
+            int batches = 1;
+            while (await app.DispatchMessages(default))
+                Check(++batches < 10, "Outbox drain did not finish");
+            Check(broker.Pending.Count == 41, "Backlog did not drain without advancing the clock");
+            for (int i = 0; i < 41; i++)
+            {
+                var delivered = await Call("RoomReceive", new() { Room = "room" }, "bobby");
+                await Call("RoomAck", new() { Room = "room", Receipt = delivered.Receipt }, "bobby");
+            }
+            Check((await Status(bulkId)).Status == "delivered" && (await Status(shortId)).Status == "delivered",
+                "Consecutive messages did not both reach delivered");
 
             // Confirmed durable publications must not create periodic duplicate ciphertext.
             string lostId = new('e', 32);

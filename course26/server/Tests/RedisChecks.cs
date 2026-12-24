@@ -12,9 +12,8 @@ static class RedisChecks
     public static async Task Run(string configuration)
     {
         string prefix = "course26:test:" + Guid.NewGuid().ToString("N") + ":session:";
-        var security = new Security();
-        string token = security.Digest(security.RandomId(32));
-        string expired = security.Digest(security.RandomId(32));
+        string token = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        string expired = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         using var connection = await ConnectionMultiplexer.ConnectAsync(configuration);
         var database = connection.GetDatabase();
         try

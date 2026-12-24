@@ -1,9 +1,13 @@
-import {MAX_PENDING_BLOCKS} from '#client/messages/block-send-queue.js';
+import {
+  MAX_PENDING_BLOCKS,
+  MAX_IN_FLIGHT_BLOCKS,
+} from '#client/messages/block-send-queue.js';
 import {openBlocks, sealBlocks} from '#client/crypto/message-blocks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {KeyExchange} from '#client/key-exchange/key-exchange.js';
 import {MessageTransfer} from '#client/messages/message-transfer.js';
+import {MessageSendQueue} from '#client/messages/message-send-queue.js';
 import type {
   MessageStorage,
   MessageTransport,
@@ -366,6 +370,55 @@ function messaging() {
   };
 }
 
+await test('Queued text and files encrypt, send and reconstruct as separate messages in order', async () => {
+  const {r, stores, services, ready, inboxes} = messaging();
+  const queue = new MessageSendQueue();
+  const contents = [utf8('first'), random(3001), utf8('third')];
+  const sent = contents.map((data, index) =>
+    queue.enqueue(r.id, String(index), signal =>
+      services.get('alice')!.send(
+        r,
+        ready.get('alice')!,
+        data,
+        {
+          type: index === 1 ? 'file' : 'text',
+          name: String(index),
+          mime: index === 1 ? 'application/octet-stream' : 'text/plain',
+          size: data.length,
+        },
+        signal,
+      ),
+    ),
+  );
+  await Promise.all(sent);
+  const groups: string[] = [];
+  for (const fragment of inboxes.get('bobby')!) {
+    if (groups.at(-1) !== fragment.id) {
+      groups.push(fragment.id);
+    }
+  }
+  assert.equal(
+    groups.length,
+    3,
+    'Blocks from different messages must not interleave',
+  );
+  assert.equal(new Set(groups).size, 3);
+  while (inboxes.get('bobby')!.length) {
+    await services.get('bobby')!.receive(r, ready.get('bobby')!);
+  }
+  const received = [...stores.get('bobby')!.messages.values()];
+  assert.deepEqual(
+    received.map(record => record.meta.name),
+    ['0', '1', '2'],
+  );
+  for (const [index, record] of received.entries()) {
+    assert.deepEqual(
+      new Uint8Array(await record.blob.arrayBuffer()),
+      contents[index],
+    );
+  }
+});
+
 await test('Message transfer sends numbered 16-byte ciphertext blocks and assembles out of order', async () => {
   const {r, stores, services, ready, counts, inboxes} = messaging();
   const data = random(70001);
@@ -395,6 +448,7 @@ await test('Message transfer sends numbered 16-byte ciphertext blocks and assemb
   assert.equal(counts().sends, blockCount);
   assert.equal(progress, 1);
   const decryptProgress: number[] = [];
+  const receiveProgress: number[] = [];
   for (const user of ['bobby']) {
     for (let i = 0; i < blockCount + 1; i++) {
       assert.ok(
@@ -403,6 +457,8 @@ await test('Message transfer sends numbered 16-byte ciphertext blocks and assemb
           .receive(r, ready.get(user)!, undefined, event => {
             if (event.type === 'decrypt') {
               decryptProgress.push(event.value);
+            } else {
+              receiveProgress.push(event.value);
             }
           }),
       );
@@ -412,6 +468,17 @@ await test('Message transfer sends numbered 16-byte ciphertext blocks and assemb
     assert.equal(stores.get(user)!.fragments.size, 0);
   }
   assert.equal(counts().acks, blockCount + 1);
+  assert.equal(receiveProgress[0], 1 / blockCount);
+  assert.equal(
+    receiveProgress[1],
+    receiveProgress[0],
+    'duplicate must not advance progress',
+  );
+  assert.equal(receiveProgress.at(-1), 1);
+  assert.deepEqual(
+    receiveProgress,
+    [...receiveProgress].sort((a, b) => a - b),
+  );
   assert.equal(decryptProgress[0], 0);
   assert.equal(decryptProgress.at(-1), 1);
   assert.ok(decryptProgress.some(value => value > 0 && value < 1));
@@ -419,6 +486,39 @@ await test('Message transfer sends numbered 16-byte ciphertext blocks and assemb
     decryptProgress,
     [...decryptProgress].sort((a, b) => a - b),
   );
+});
+
+await test('Receiver assembles several interleaved messages and keeps receiving after the first', async () => {
+  const {r, stores, services, ready, inboxes, counts} = messaging();
+  const payloads = [utf8('first'), random(300), utf8('third')];
+  for (const [index, data] of payloads.entries()) {
+    await services.get('alice')!.send(r, ready.get('alice')!, data, {
+      type: 'file',
+      name: String(index),
+      mime: 'application/octet-stream',
+      size: data.length,
+    });
+  }
+  inboxes.get('bobby')!.sort((a, b) => a.part - b.part);
+  let firstCompleted = false;
+  while (await services.get('bobby')!.receive(r, ready.get('bobby')!)) {
+    if (stores.get('bobby')!.messages.size === 1) {
+      firstCompleted = true;
+    }
+  }
+  assert.ok(firstCompleted);
+  const messages = [...stores.get('bobby')!.messages.values()].sort(
+    (a, b) => Number(a.meta.name) - Number(b.meta.name),
+  );
+  assert.equal(messages.length, payloads.length);
+  for (const [index, message] of messages.entries()) {
+    assert.deepEqual(
+      new Uint8Array(await message.blob.arrayBuffer()),
+      payloads[index],
+    );
+  }
+  assert.equal(counts().acks, counts().sends);
+  assert.equal(stores.get('bobby')!.fragments.size, 0);
 });
 
 await test('Failed local storage leaves message unacknowledged and recoverable', async () => {
@@ -470,7 +570,7 @@ await test('Cancelling a transfer stops all fragment tasks without recording a s
   const settled = counts().sends;
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(counts().sends, settled);
-  assert.ok(settled < 3);
+  assert.ok(settled <= MAX_IN_FLIGHT_BLOCKS);
   assert.equal(cancelled.length, 1);
   assert.equal(stores.get('alice')!.messages.size, 0);
 });
@@ -524,10 +624,10 @@ await test('Message transfer rejects a third participant before sending or recei
 
 await test('Lost send response retries identical ciphertext and messageId without cancelling accepted data', async () => {
   const {r, stores, ready} = messaging();
-  const requests: object[] = [];
+  const requests: RpcRequests['room/send'][] = [];
   const transport: MessageTransport = async (route, request) => {
     assert.equal(route, 'room/send');
-    requests.push(structuredClone(request));
+    requests.push(structuredClone(request) as RpcRequests['room/send']);
     if (requests.length === 1) {
       throw new TypeError('response lost');
     }
@@ -547,20 +647,23 @@ await test('Lost send response retries identical ciphertext and messageId withou
     size: data.length,
   });
   assert.ok(requests.length > 2);
-  assert.deepEqual(requests[0], requests[1]);
+  const retried = requests.filter(request => request.part === requests[0].part);
+  assert.equal(retried.length, 2);
+  assert.deepEqual(retried[0], retried[1]);
   assert.equal(stores.get('alice')!.messages.size, 1);
 });
 
 await test('An uncertain send failure does not cancel the durable server outbox', async () => {
   const {r, stores, ready} = messaging();
-  let attempts = 0;
-  const transport: MessageTransport = async route => {
+  const attempts = new Map<number, number>();
+  const transport: MessageTransport = async (route, request) => {
     assert.equal(
       route,
       'room/send',
       'network failure must not trigger cancellation',
     );
-    attempts++;
+    const {part} = request as RpcRequests['room/send'];
+    attempts.set(part, (attempts.get(part) ?? 0) + 1);
     throw new TypeError('offline');
   };
   const service = new MessageTransfer(
@@ -579,7 +682,9 @@ await test('An uncertain send failure does not cancel the durable server outbox'
     }),
     /offline/,
   );
-  assert.equal(attempts, 3);
+  assert.ok([...attempts.values()].some(count => count === 3));
+  assert.ok([...attempts.values()].every(count => count <= 3));
+  assert.ok(attempts.size <= MAX_IN_FLIGHT_BLOCKS);
 });
 
 function completionGate() {
@@ -588,6 +693,83 @@ function completionGate() {
     resolve = done;
   });
   return {promise, resolve};
+}
+
+for (const failFirst of [false, true]) {
+  await test(`Parallel sends finish out of order and wait for the first block (${failFirst ? 'failure' : 'success'})`, async () => {
+    const {r, stores, ready} = messaging();
+    const first = completionGate();
+    const last = completionGate();
+    const completed: number[] = [];
+    const progress: number[] = [];
+    let parts = 0;
+    let active = 0;
+    let peak = 0;
+    const transport: MessageTransport = async (route, request) => {
+      assert.equal(route, 'room/send');
+      const block = request as RpcRequests['room/send'];
+      parts = block.parts;
+      peak = Math.max(peak, ++active);
+      try {
+        if (block.part === 0) {
+          await first.promise;
+          if (failFirst) {
+            throw new Error('first block failed');
+          }
+        }
+        completed.push(block.part);
+        if (block.part === block.parts - 1) {
+          last.resolve();
+        }
+        return {ok: true} as RpcReplies[typeof route];
+      } finally {
+        active--;
+      }
+    };
+    const service = new MessageTransfer(
+      'alice',
+      stores.get('alice')!,
+      transport,
+      messageTask,
+    );
+    const data = random(1024);
+    const sending = service.send(
+      r,
+      ready.get('alice')!,
+      data,
+      {
+        type: 'file',
+        name: 'parallel.bin',
+        mime: 'application/octet-stream',
+        size: data.length,
+      },
+      undefined,
+      event => {
+        if (event.type === 'send') {
+          progress.push(event.value);
+        }
+      },
+    );
+    const result = failFirst
+      ? assert.rejects(sending, /first block failed/)
+      : sending;
+    await last.promise;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(peak > 1 && peak <= MAX_IN_FLIGHT_BLOCKS);
+    assert.equal(completed.length, parts - 1);
+    assert.ok(!completed.includes(0));
+    assert.equal(progress.at(-1), (parts - 1) / parts);
+    assert.equal(stores.get('alice')!.messages.size, 0);
+    first.resolve();
+    await result;
+    assert.equal(stores.get('alice')!.messages.size, failFirst ? 0 : 1);
+    assert.deepEqual(
+      progress,
+      [...progress].sort((a, b) => a - b),
+    );
+    assert.equal(progress.at(-1), failFirst ? (parts - 1) / parts : 1);
+    assert.equal(active, 0);
+  });
 }
 
 await test('Encryption overlaps a stalled send, stays bounded and drains before success', async () => {
@@ -603,13 +785,15 @@ await test('Encryption overlaps a stalled send, stays bounded and drains before 
     assert.equal(route, 'room/send');
     assert.ok('part' in request);
     const send = request as unknown as RpcRequests['room/send'];
-    assert.equal(send.part, sent++);
+    sent++;
     if (send.part === 0) {
       assert.equal(
         encrypted,
         1,
         'first block must be sent without accumulating a batch',
       );
+    }
+    if (send.part < MAX_IN_FLIGHT_BLOCKS) {
       await firstSend.promise;
     }
     if (send.part === send.parts - 1) {
@@ -650,7 +834,11 @@ await test('Encryption overlaps a stalled send, stays bounded and drains before 
   });
   await queueFull.promise;
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(sent, 1, 'only the first network request is in flight');
+  assert.equal(
+    sent,
+    MAX_IN_FLIGHT_BLOCKS,
+    'network concurrency must stay bounded',
+  );
   assert.equal(
     encrypted,
     MAX_PENDING_BLOCKS,
@@ -724,7 +912,7 @@ await test('Cancelling a full queue stops the worker and prevents buffered block
   await full.promise;
   controller.abort();
   await rejected;
-  assert.equal(sends, 1);
+  assert.equal(sends, MAX_IN_FLIGHT_BLOCKS);
   assert.equal(cancelled, 1);
   assert.equal(encrypted, MAX_PENDING_BLOCKS);
   assert.equal(stores.get('alice')!.messages.size, 0);
@@ -756,8 +944,8 @@ await test('Final ACK waits for message persistence; saved ciphertext can be res
   );
   const decryptProgress: number[] = [];
   await restored.restoreHistory(
-    undefined,
     {room: r, ready: ready.get('bobby')!},
+    undefined,
     event => {
       if (event.type === 'decrypt') {
         decryptProgress.push(event.value);

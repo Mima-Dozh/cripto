@@ -14,8 +14,6 @@ public sealed class Security(DiffieHellmanConfiguration dh) : IServerSecurity
     public string Digest(string value) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    public Security() : this(new DiffieHellmanConfiguration("data")) { }
-
     public DhParameters NewDhParameters => dh.Parameters;
     public DhParameters LegacyDhParameters => DiffieHellmanConfiguration.LegacyParameters;
 
