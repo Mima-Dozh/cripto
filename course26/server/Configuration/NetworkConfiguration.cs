@@ -8,8 +8,12 @@ public static class NetworkConfiguration
     {
         string file = Environment.GetEnvironmentVariable("COURSE26_CONFIG")
             ?? Path.Combine(AppContext.BaseDirectory, "network.env");
-        return builder.AddIniFile(Path.GetFullPath(file), optional: false, reloadOnChange: false)
-            .AddEnvironmentVariables();
+        // PhysicalFileProvider excludes dotfiles such as .env. Read the explicit path directly.
+        using var stream = File.OpenRead(Path.GetFullPath(file));
+        using var parsed = new ConfigurationManager();
+        parsed.AddIniStream(stream);
+        // Copy values before disposing the stream; plain builders load providers later at Build().
+        return builder.AddInMemoryCollection(parsed.AsEnumerable().ToArray()).AddEnvironmentVariables();
     }
 
     public static string Required(this IConfiguration configuration, string key) =>

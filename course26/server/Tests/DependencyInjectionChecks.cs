@@ -12,6 +12,7 @@ static class DependencyInjectionChecks
 {
     public static async Task Run(string? parametersDirectory = null)
     {
+        NetworkConfigurationChecks.Run();
         var core = typeof(ChatApplication).Assembly;
         string[] forbidden =
         [

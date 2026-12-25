@@ -138,6 +138,45 @@ static class MigrationChecks
                     "INSERT INTO dh_parameters VALUES(2,'other-modulus','other-generator')"));
                 Check(migrator.Apply(previousSchema).Count == 0, "DH migration ran twice");
             }
+            using (var legacy = Open(Path.Combine(directory, "legacy.sqlite")))
+            {
+                Sql(legacy, """
+                    CREATE TABLE users(login TEXT PRIMARY KEY,salt TEXT NOT NULL,password TEXT NOT NULL);
+                    CREATE TABLE contacts(a TEXT,b TEXT,requester TEXT,status TEXT,PRIMARY KEY(a,b));
+                    CREATE TABLE rooms(id TEXT PRIMARY KEY,a TEXT,b TEXT,algorithm TEXT,mode TEXT,padding TEXT,closed INTEGER DEFAULT 0,publicA TEXT,publicB TEXT);
+                    CREATE INDEX ix_contacts_b ON contacts(b);
+                    CREATE INDEX ix_rooms_active_a ON rooms(a) WHERE closed=0;
+                    CREATE INDEX ix_rooms_active_b ON rooms(b) WHERE closed=0;
+                    CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,checksum TEXT NOT NULL,applied_utc TEXT NOT NULL);
+                    INSERT INTO schema_migrations VALUES(1,'InitialSchema','90D9056CE88FB256350828DD374C3F90FA10023C43488B19E3473E9EBAC3B78C','original');
+                    INSERT INTO schema_migrations VALUES(2,'ContactAndRoomIndexes','6688CBD6FB187FB3E76E1940BDB97A76A963A5EEAB3B72FB58795BEC68C8BF66','original');
+                    INSERT INTO users VALUES('alice','salt','hash');
+                    INSERT INTO contacts VALUES('alice','bobby','alice','accepted');
+                    INSERT INTO rooms VALUES('room','alice','bobby','Twofish','CBC','PKCS7',0,'public-a','public-b');
+                    """);
+                // A failed backfill must roll back DDL and leave the old history intact.
+                Sql(legacy, "UPDATE rooms SET b=a");
+                Reject(() => migrator.Apply(legacy));
+                Check((long)Sql(legacy, "SELECT count(*) FROM schema_migrations")! == 2,
+                    "Failed legacy upgrade changed history");
+                Check((long)Sql(legacy, "SELECT count(*) FROM pragma_table_info('rooms') WHERE name='dhModulus'")! == 0,
+                    "Failed legacy upgrade left partial schema");
+                Sql(legacy, "UPDATE rooms SET b='bobby'");
+                Check(migrator.Apply(legacy).SequenceEqual(new[] { 3, 4 }), "Legacy upgrade not applied");
+                Check((long)Sql(legacy, "SELECT count(*) FROM schema_migrations WHERE version<=2 AND applied_utc='original'")! == 2,
+                    "Legacy history was rewritten");
+                Check((string)Sql(legacy, "SELECT password FROM users")! == "hash"
+                    && (string)Sql(legacy, "SELECT status FROM contacts")! == "accepted",
+                    "Legacy accounts or contacts changed");
+                Check((long)Sql(legacy, "SELECT count(*) FROM room_members")! == 2
+                    && (string)Sql(legacy, "SELECT publicKey FROM room_members WHERE position=1")! == "public-b",
+                    "Legacy members or keys lost");
+                Check((long)Sql(legacy, "SELECT count(*) FROM dh_parameters")! == 0,
+                    "Legacy upgrade invented DH parameters");
+                Check(migrator.Apply(legacy).Count == 0, "Legacy upgrade ran twice");
+                Sql(legacy, "UPDATE schema_migrations SET checksum='tampered' WHERE version=2");
+                Reject(() => migrator.Apply(legacy));
+            }
             using (var existing = Open(Path.Combine(directory, "existing.sqlite")))
             {
                 Sql(existing, "CREATE TABLE users(login TEXT PRIMARY KEY); INSERT INTO users VALUES('keep');");

@@ -57,6 +57,30 @@ cleanup() {
 trap cleanup EXIT INT TERM
 dotnet server/gRPC/bin/Release/net10.0/Course26.Server.dll &
 SERVER_PID=$!
+echo 'Waiting for API readiness; first DH parameter generation may take several minutes...'
+"$NODE_BIN" --input-type=module - "$SERVER_PID" <<'JS'
+import {networkUrl} from './client/network-config.ts';
+const url = (process.env.BACKEND_URL || networkUrl('HOST', 'PORT')) + '/healthz';
+const pid = Number(process.argv[2]);
+const started = Date.now();
+let nextNotice = started + 30000;
+while (true) {
+  try { process.kill(pid, 0); }
+  catch { throw new Error('API exited before becoming ready; see the server error above'); }
+  try {
+    const response = await fetch(url, {signal: AbortSignal.timeout(2000)});
+    if (response.ok) break;
+  } catch {}
+  if (Date.now() - started > 15 * 60 * 1000)
+    throw new Error('API did not become ready within 15 minutes; see the server logs above');
+  if (Date.now() >= nextNotice) {
+    console.log('Still waiting for API initialization...');
+    nextNotice = Date.now() + 30000;
+  }
+  await new Promise(resolve => setTimeout(resolve, 1000));
+}
+console.log('API ready');
+JS
 "$NODE_BIN" client/dev-server.ts &
 CLIENT_PID=$!
 wait "$SERVER_PID"

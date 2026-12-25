@@ -2,6 +2,11 @@ using Course26;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+if (args is ["--network-config"])
+{
+    NetworkConfigurationChecks.Run();
+    return;
+}
 if (args is ["--broker-check", var workerUrl])
 {
     using var workerChannel = GrpcChannel.ForAddress(workerUrl);

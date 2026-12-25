@@ -6,9 +6,10 @@ namespace Course26.Server.DataAccess.Migrations;
 public sealed class SqliteMigrator : IDatabaseMigrator
 {
     readonly SqlMigration[] migrations;
+    readonly bool allowLegacy;
 
     public SqliteMigrator()
-        : this(MigrationCatalog.All) { }
+        : this(MigrationCatalog.All) { allowLegacy = true; }
 
     public SqliteMigrator(IEnumerable<SqlMigration> migrations)
     {
@@ -50,7 +51,7 @@ public sealed class SqliteMigrator : IDatabaseMigrator
                 """;
             command.ExecuteNonQuery();
         }
-        int applied = 0;
+        var history = new List<(long Version, string Name, string Checksum)>();
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
@@ -58,27 +59,28 @@ public sealed class SqliteMigrator : IDatabaseMigrator
                 "SELECT version, name, checksum FROM schema_migrations ORDER BY version";
             using var reader = command.ExecuteReader();
             while (reader.Read())
-            {
-                long version = reader.GetInt64(0);
-                if (version != applied + 1 || applied >= migrations.Length)
-                    throw new InvalidOperationException(
-                        $"Unknown or nonconsecutive database migration version {version}; "
-                            + $"use the matching application version"
-                    );
-                var migration = migrations[applied];
-                if (
-                    reader.GetString(1) != migration.Name
-                    || reader.GetString(2) != migration.Checksum
-                )
-                    throw new InvalidOperationException(
-                        $"Applied migration {version} was modified; restore its original "
-                            + $"SQL and add a new migration"
-                    );
-                applied++;
-            }
+                history.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
+        bool legacy = allowLegacy && history.Count > 0
+            && history[0] == LegacySchema.History[0];
+        var pending = legacy ? LegacySchema.Upgrade : migrations;
+        var expected = legacy
+            ? LegacySchema.History.Concat(pending.Select(m => ((long)m.Version, m.Name, m.Checksum))).ToArray()
+            : pending.Select(m => ((long)m.Version, m.Name, m.Checksum)).ToArray();
+        for (int i = 0; i < history.Count; i++)
+        {
+            var entry = history[i];
+            if (i >= expected.Length || entry.Version != i + 1)
+                throw new InvalidOperationException(
+                    $"Unknown or nonconsecutive database migration version {entry.Version}; use the matching application version");
+            if (entry != expected[i])
+                throw new InvalidOperationException(
+                    $"Applied migration {entry.Version} was modified; restore its original SQL and add a new migration");
+        }
+        if (legacy && history.Count < LegacySchema.History.Length)
+            throw new InvalidOperationException("Legacy upgrade requires both original migrations");
         var result = new List<int>();
-        foreach (var migration in migrations.Skip(applied))
+        foreach (var migration in pending.Where(m => m.Version > history.Count))
         {
             using (var command = connection.CreateCommand())
             {
